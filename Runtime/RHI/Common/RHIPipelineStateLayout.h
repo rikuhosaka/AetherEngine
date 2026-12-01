@@ -5,6 +5,7 @@
 
 class RHIVertexShader;
 class RHIPixelShader;
+class RHIComputeShader;
 
 struct RHIPipelineStateLayout
 {
@@ -31,6 +32,13 @@ struct RHIPipelineStateLayout
     RHIRootSignatureLayout rootSignature;
 
     // Optional label for GPU debug tools (PIX, RenderDoc). UTF-8.
+    const char* DebugName = nullptr;
+};
+
+struct RHIComputePipelineStateLayout
+{
+    const RHIComputeShader* computeShader = nullptr;
+    RHIRootSignatureLayout rootSignature{};
     const char* DebugName = nullptr;
 };
 

@@ -41,6 +41,8 @@ struct WorldMaterialOverrides
 	WorldTextureId baseColor{};
 	WorldTextureId normal{};
 	WorldTextureId specular{};
+	WorldTextureId roughness{};
+	WorldTextureId metallic{};
 	std::vector<WorldMaterialParameterBlock> parameters{};
 };
 

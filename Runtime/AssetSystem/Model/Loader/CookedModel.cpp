@@ -202,6 +202,8 @@ void WriteModel(
 		WriteStoredPath(writer, assetsRoot, slot.diffuseTexturePath);
 		WriteStoredPath(writer, assetsRoot, slot.normalTexturePath);
 		WriteStoredPath(writer, assetsRoot, slot.specularTexturePath);
+		WriteStoredPath(writer, assetsRoot, slot.roughnessTexturePath);
+		WriteStoredPath(writer, assetsRoot, slot.metallicTexturePath);
 	}
 
 	writer.U32(static_cast<uint32_t>(model.nodes.size()));
@@ -337,6 +339,8 @@ void WriteModel(
 		slot.diffuseTexturePath = ReadStoredPath(reader, assetsRoot);
 		slot.normalTexturePath = ReadStoredPath(reader, assetsRoot);
 		slot.specularTexturePath = ReadStoredPath(reader, assetsRoot);
+		slot.roughnessTexturePath = ReadStoredPath(reader, assetsRoot);
+		slot.metallicTexturePath = ReadStoredPath(reader, assetsRoot);
 		if (!reader.Reading())
 		{
 			return false;

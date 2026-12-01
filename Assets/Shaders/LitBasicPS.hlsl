@@ -1,4 +1,7 @@
 #include "Include/FrameConstants.hlsli"
+#include "Include/BRDF.hlsli"
+
+float PI = 3.14159265358979323846;
 
 struct PSIn
 {
@@ -13,7 +16,8 @@ struct PSIn
 Texture2D g_texture : register(t0);
 Texture2D<float> g_shadowMap : register(t1);
 Texture2D normalMap : register(t2);
-Texture2D specularMap : register(t3);
+Texture2D roughnessMap : register(t4);
+Texture2D metallicMap : register(t5);
 SamplerState g_sampler : register(s0);
 
 float SampleShadow(float3 worldPos)
@@ -63,8 +67,6 @@ cbuffer MaterialConstants : register(b2)
 
 float4 LitBasicPS(PSIn input) : SV_Target
 {
-    float4 albedoSample = g_texture.Sample(g_sampler, input.uv);
-    float3 albedo = albedoSample.rgb * tint.rgb;
 
     float3 vertexNormal = normalize(input.normalW);
     float3 tangent = normalize(input.tangentW - vertexNormal * dot(vertexNormal, input.tangentW));
@@ -73,17 +75,35 @@ float4 LitBasicPS(PSIn input) : SV_Target
     float3 normal = normalize(tangentNormal.x * tangent + tangentNormal.y * bitangent + tangentNormal.z * vertexNormal);
 
     float3 lightDirection = normalize(-mainLightDirection.xyz);
-    float ndotl = saturate(dot(normal, lightDirection));
-    float3 specular = specularMap.Sample(g_sampler, input.uv).rgb * tint.rgb;
     float3 viewDirection = normalize(cameraPosition.xyz - input.worldPos);
-    float3 halfwayDirection = normalize(lightDirection + viewDirection);
-    float specFactor = max(dot(normal, halfwayDirection), 0.0);
-    float specularIntensity = pow(specFactor, shininess);
-    float3 ambient = ambientColor.rgb * ambientColor.a;
-    float3 diffuse = mainLightColor.rgb * mainLightColor.a * ndotl;
-    float shadow = SampleShadow(input.worldPos);
-    float3 specularColor = specular * specularIntensity * mainLightColor.rgb * mainLightColor.a * shadow;
-    float3 litColor = albedo * (ambient + diffuse * shadow) + specularColor;
+    float3 halfVector = normalize(lightDirection + viewDirection);
 
-    return float4(litColor, albedoSample.a * tint.a);
+    float NdotL = saturate(dot(normal, lightDirection));
+    float NdotV = saturate(dot(normal, viewDirection));
+    float NdotH = saturate(dot(normal, halfVector));
+    float VdotH = saturate(dot(viewDirection, halfVector));
+
+    float4 albedoSample = g_texture.Sample(g_sampler, input.uv);
+    float3 albedo = albedoSample.rgb * tint.rgb;
+    float roughness = roughnessMap.Sample(g_sampler, input.uv).g;
+    roughness = clamp(roughness, 0.04, 1.0);
+    float metallic = metallicMap.Sample(g_sampler, input.uv).b;
+    float shadow = SampleShadow(input.worldPos);
+
+    float3 F0 = lerp(
+        float3(0.04, 0.04, 0.04),
+        albedo,
+        metallic
+    );  
+    float3 Ks = FresnelSchlick(VdotH, F0);
+    float3 Kd = (float3(1.0,1.0,1.0) - Ks) * (1.0 - metallic);
+    float3 diffuse = Kd * (albedo / PI);
+    float3 specular = BRDF(NdotL, NdotV, NdotH, VdotH, F0, roughness);
+    float3 ambient = ambientColor.rgb * ambientColor.a * albedo;
+    
+    float3 directLight =(diffuse + specular) * NdotL * shadow;
+
+    float3 lightColor = ambient + mainLightColor.rgb * mainLightColor.a * directLight;
+    
+    return float4(lightColor, albedoSample.a * tint.a);   
 }

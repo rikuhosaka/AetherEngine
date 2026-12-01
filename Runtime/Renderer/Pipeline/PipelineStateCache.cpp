@@ -2,6 +2,7 @@
 
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Core/Log/Result.h"
+#include "Runtime/Renderer/Pipeline/GraphicsRootSignature.h"
 #include "Runtime/Renderer/Pipeline/PipelineStateHash.h"
 #include "Runtime/Renderer/Pipeline/RootSignatureCache.h"
 #include "Runtime/RHI/Common/RHIPipeline.h"
@@ -28,6 +29,17 @@ RHIPipelineDesc ToPipelineDesc(
 	{
 		desc.rtvFormats[i] = layout.rtvFormats[i];
 	}
+	desc.rootSignature = rootSignature;
+	desc.DebugName = layout.DebugName;
+	return desc;
+}
+
+RHIComputePipelineDesc ToComputePipelineDesc(
+	const RHIComputePipelineStateLayout& layout,
+	RHIRootSignature* rootSignature)
+{
+	RHIComputePipelineDesc desc{};
+	desc.computeShader = const_cast<RHIComputeShader*>(layout.computeShader);
 	desc.rootSignature = rootSignature;
 	desc.DebugName = layout.DebugName;
 	return desc;
@@ -107,6 +119,86 @@ PipelineStateHandle PipelineStateCache::AddPipelineState(
 RHIPipelineState* PipelineStateCache::GetPipelineState(PipelineStateHandle handle)
 {
 	const PipelineStateEntry* entry = m_resourcePool.Get(handle);
+	if (entry == nullptr)
+	{
+		return nullptr;
+	}
+	return entry->pipelineState.get();
+}
+
+Result<ComputePipelineStateHandle> PipelineStateCache::GetOrCreateComputePipelineState(
+	const RHIComputePipelineStateLayout& layout)
+{
+	if (layout.computeShader == nullptr)
+	{
+		return FailInternal<ComputePipelineStateHandle>(
+			LogCategory::Renderer,
+			ErrorCode::InvalidArgument,
+			"Compute pipeline state requires a compute shader.");
+	}
+
+	if (!IsComputeRootSignatureLayout(layout.rootSignature))
+	{
+		return FailInternal<ComputePipelineStateHandle>(
+			LogCategory::Renderer,
+			ErrorCode::InvalidArgument,
+			"Compute pipeline root signature must not allow the input assembler or deny the compute shader. Use MakeComputeRootSignatureLayout.");
+	}
+
+	const std::uint64_t key = HashComputePipelineStateLayout(layout);
+	const auto found = m_computePipelineStateMap.find(key);
+	if (found != m_computePipelineStateMap.end())
+	{
+		return MakeOk(found->second);
+	}
+
+	if (m_device == nullptr || m_rootSignatureCache == nullptr)
+	{
+		return FailInternal<ComputePipelineStateHandle>(
+			LogCategory::Renderer,
+			ErrorCode::InvalidArgument,
+			"Pipeline state cache is not initialized.");
+	}
+
+	auto rootSignatureResult =
+		m_rootSignatureCache->GetOrCreateRootSignature(layout.rootSignature);
+	if (!rootSignatureResult)
+	{
+		return MakeFail<ComputePipelineStateHandle>(
+			rootSignatureResult.error.code,
+			rootSignatureResult.error.message);
+	}
+
+	RHIRootSignature* rootSignature =
+		m_rootSignatureCache->GetRootSignature(rootSignatureResult.value);
+	if (rootSignature == nullptr)
+	{
+		return FailInternal<ComputePipelineStateHandle>(
+			LogCategory::Renderer,
+			ErrorCode::PipelineCreationFailed,
+			"Root signature handle is invalid.");
+	}
+
+	const RHIComputePipelineDesc pipelineDesc = ToComputePipelineDesc(layout, rootSignature);
+	auto pipelineStateResult = m_device->CreateComputePipelineState(pipelineDesc);
+	if (!pipelineStateResult)
+	{
+		return MakeFail<ComputePipelineStateHandle>(
+			pipelineStateResult.error.code,
+			pipelineStateResult.error.message);
+	}
+
+	auto entry = std::make_unique<ComputePipelineStateEntry>();
+	entry->layout = layout;
+	entry->pipelineState = std::move(pipelineStateResult.value);
+	const ComputePipelineStateHandle handle = m_computeResourcePool.Add(std::move(entry));
+	m_computePipelineStateMap.emplace(key, handle);
+	return MakeOk(handle);
+}
+
+RHIPipelineState* PipelineStateCache::GetComputePipelineState(ComputePipelineStateHandle handle)
+{
+	const ComputePipelineStateEntry* entry = m_computeResourcePool.Get(handle);
 	if (entry == nullptr)
 	{
 		return nullptr;

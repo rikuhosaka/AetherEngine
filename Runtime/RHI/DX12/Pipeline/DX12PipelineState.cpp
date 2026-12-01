@@ -5,6 +5,7 @@
 #include "Runtime/RHI/DX12/Device/DeviceImpl.h"
 #include "Runtime/RHI/DX12/Resource/DX12VertexShader.h"
 #include "Runtime/RHI/DX12/Resource/DX12PixelShader.h"
+#include "Runtime/RHI/DX12/Resource/DX12ComputeShader.h"
 #include "Runtime/RHI/DX12/Resource/ShaderImpl.h"
 #include "Runtime/RHI/DX12/Pipeline/PipelineImpl.h"
 #include "Runtime/RHI/DX12/Pipeline/DX12RootSignature.h"
@@ -30,6 +31,15 @@ Result<std::unique_ptr<DX12PipelineState>> DX12PipelineState::Create(
 	return MakeResourceResult(
 		std::unique_ptr<DX12PipelineState>(new DX12PipelineState(pipelineDesc, dxDevice)),
 		"Failed to create pipeline state");
+}
+
+Result<std::unique_ptr<DX12PipelineState>> DX12PipelineState::Create(
+	const RHIComputePipelineDesc& pipelineDesc,
+	const DX12Device* dxDevice)
+{
+	return MakeResourceResult(
+		std::unique_ptr<DX12PipelineState>(new DX12PipelineState(pipelineDesc, dxDevice)),
+		"Failed to create compute pipeline state");
 }
 
 DX12PipelineState::DX12PipelineState(const RHIPipelineDesc& pipelineDesc, const DX12Device* dxDevice)
@@ -176,6 +186,52 @@ DX12PipelineState::DX12PipelineState(const RHIPipelineDesc& pipelineDesc, const 
 	}
 	m_impl->pipelineState = pipelineState;
 	DX12GpuNaming::SetResourceName(pipelineState.Get(), "PSO", pipelineDesc.DebugName);
+}
+
+DX12PipelineState::DX12PipelineState(const RHIComputePipelineDesc& pipelineDesc, const DX12Device* dxDevice)
+	: m_impl(std::make_unique<PipelineStateImpl>())
+{
+	if (dxDevice == nullptr || pipelineDesc.computeShader == nullptr)
+	{
+		LOG_ERROR(LogCategory::RHI, "Compute pipeline state requires a device and compute shader");
+		return;
+	}
+
+	ID3D12Device* device = dxDevice->GetImpl()->device.Get();
+	auto* computeShader = static_cast<DX12ComputeShader*>(pipelineDesc.computeShader);
+	if (computeShader->GetImpl() == nullptr || computeShader->GetImpl()->blob == nullptr)
+	{
+		LOG_ERROR(LogCategory::RHI, "Compute shader bytecode is invalid");
+		return;
+	}
+
+	D3D12_COMPUTE_PIPELINE_STATE_DESC computePipeline = {};
+	computePipeline.CS = {
+		computeShader->GetImpl()->blob->GetBufferPointer(),
+		computeShader->GetImpl()->blob->GetBufferSize()
+	};
+
+	if (pipelineDesc.rootSignature != nullptr)
+	{
+		const auto* dxRootSignature = static_cast<const DX12RootSignature*>(pipelineDesc.rootSignature);
+		computePipeline.pRootSignature = dxRootSignature->GetImpl()->rootSignature.Get();
+	}
+
+	computePipeline.NodeMask = 0;
+	computePipeline.Flags = D3D12_PIPELINE_STATE_FLAG_NONE;
+
+	ComPtr<ID3D12PipelineState> pipelineState;
+	const HRESULT result = device->CreateComputePipelineState(&computePipeline, IID_PPV_ARGS(&pipelineState));
+	if (FAILED(result))
+	{
+		LOG_ERROR(
+			LogCategory::RHI,
+			"CreateComputePipelineState failed (HRESULT=0x" +
+			std::to_string(static_cast<std::uint32_t>(result)) + ")");
+		return;
+	}
+	m_impl->pipelineState = pipelineState;
+	DX12GpuNaming::SetResourceName(pipelineState.Get(), "ComputePSO", pipelineDesc.DebugName);
 }
 
 DX12PipelineState::~DX12PipelineState()

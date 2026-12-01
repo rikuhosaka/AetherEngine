@@ -31,3 +31,11 @@
 
 	return static_cast<std::uint64_t>(hash);
 }
+
+[[nodiscard]] inline std::uint64_t HashComputePipelineStateLayout(const RHIComputePipelineStateLayout& layout)
+{
+	std::size_t hash = 0;
+	HashCombine(hash, reinterpret_cast<std::size_t>(layout.computeShader));
+	HashCombine(hash, static_cast<std::size_t>(HashRootSignatureLayout(layout.rootSignature)));
+	return static_cast<std::uint64_t>(hash);
+}

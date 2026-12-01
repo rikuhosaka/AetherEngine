@@ -158,6 +158,8 @@ DirectX::XMMATRIX LoadRowMajorMatrix(const float matrix4x4[16])
 		renderable.overrides.baseColor = ToWorldTextureId(submesh.baseColor);
 		renderable.overrides.normal = ToWorldTextureId(submesh.normal);
 		renderable.overrides.specular = ToWorldTextureId(submesh.specular);
+		renderable.overrides.roughness = ToWorldTextureId(submesh.roughness);
+		renderable.overrides.metallic = ToWorldTextureId(submesh.metallic);
 		if (model.MaterialConstantsSlot().has_value())
 		{
 			WorldMaterialParameterBlock materialBlock{};

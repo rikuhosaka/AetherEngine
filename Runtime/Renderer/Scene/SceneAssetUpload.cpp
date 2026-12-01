@@ -94,6 +94,21 @@ Result<UploadedSceneAssets> UploadSceneAssets(
 		textures.push_back(uploaded.value);
 	}
 
+	if (upload.environmentCube.has_value())
+	{
+		const Result<TextureHandle> uploaded = resources.GetTextureServices().UploadTexture(
+			upload.environmentCube->image,
+			frameContext,
+			commandList,
+			upload.environmentCube->cacheKey);
+		if (!uploaded)
+		{
+			return MakeFail<UploadedSceneAssets>(uploaded.error.code, uploaded.error.message);
+		}
+
+		assets.environmentCube = uploaded.value;
+	}
+
 	for (const SceneModelUpload& model : upload.models)
 	{
 		auto assetsModel = std::make_unique<FbxSceneAssets>();

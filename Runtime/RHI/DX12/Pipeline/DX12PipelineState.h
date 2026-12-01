@@ -18,9 +18,13 @@ public:
 
 private:
 	DX12PipelineState(const RHIPipelineDesc& pipelineDesc, const DX12Device* dxDevice);
+	DX12PipelineState(const RHIComputePipelineDesc& pipelineDesc, const DX12Device* dxDevice);
 
 	static Result<std::unique_ptr<DX12PipelineState>> Create(
 		const RHIPipelineDesc& pipelineDesc,
+		const DX12Device* dxDevice);
+	static Result<std::unique_ptr<DX12PipelineState>> Create(
+		const RHIComputePipelineDesc& pipelineDesc,
 		const DX12Device* dxDevice);
 
 	std::unique_ptr<PipelineStateImpl> m_impl = nullptr;

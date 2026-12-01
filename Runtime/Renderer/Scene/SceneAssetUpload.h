@@ -41,6 +41,7 @@ struct UploadedSceneAssets
 	std::vector<UploadedMeshRef> meshes{};
 	UploadedRenderResources render{};
 	std::vector<SceneModelAsset> models{};
+	TextureHandle environmentCube{};
 };
 
 // Uploads meshes, textures, and the shared lit material from CPU upload data.

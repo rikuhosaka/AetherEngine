@@ -43,6 +43,13 @@ public:
 		uint32_t num32BitValues,
 		const void* data,
 		uint32_t destOffsetIn32BitValues = 0) override;
+	void SetComputeRootSignature(const RHIRootSignature* rootSig) override;
+	void SetComputeRootDescriptorTable(uint32_t index, uint64_t baseDescriptor) override;
+	void SetComputeRoot32BitConstants(
+		uint32_t rootParameterIndex,
+		uint32_t num32BitValues,
+		const void* data,
+		uint32_t destOffsetIn32BitValues = 0) override;
 
 	// Input Assembler
 	void IASetVertexBuffers(uint32_t startSlot, std::span<const RHIVertexBufferView> views) override;
@@ -72,6 +79,10 @@ public:
 		uint32_t startIndex,
 		int32_t baseVertex,
 		uint32_t startInstance) override;
+	void Dispatch(
+		uint32_t threadGroupCountX,
+		uint32_t threadGroupCountY,
+		uint32_t threadGroupCountZ) override;
 
 	// Barrier
 	void ResourceBarrier(RHIResource* resource, ERHIResourceState stateAfter) override;

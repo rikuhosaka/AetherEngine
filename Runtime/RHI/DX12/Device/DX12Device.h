@@ -34,13 +34,20 @@ public:
 
 	Result<std::unique_ptr<RHIVertexShader>> CreateVertexShader(std::span<const std::byte> bytecode) override;
 	Result<std::unique_ptr<RHIPixelShader>> CreatePixelShader(std::span<const std::byte> bytecode) override;
+	Result<std::unique_ptr<RHIComputeShader>> CreateComputeShader(std::span<const std::byte> bytecode) override;
 
 	Result<CbvSrvUavHandle> CreateShaderResourceView(
 		RHITexture* texture,
 		RHIDescriptorAllocator* allocator) override;
+	Result<CbvSrvUavHandle> CreateUnorderedAccessView(
+		RHITexture* texture,
+		RHIDescriptorAllocator* allocator) override;
 
 	void WriteShaderResourceView(RHITexture* texture, CpuDescHandle destCpuHandle) override;
+	void WriteShaderResourceView2DArray(RHITexture* texture, CpuDescHandle destCpuHandle) override;
+	void WriteUnorderedAccessView(RHITexture* texture, CpuDescHandle destCpuHandle) override;
 	void WriteNullShaderResourceView(CpuDescHandle destCpuHandle) override;
+	void WriteNullUnorderedAccessView(CpuDescHandle destCpuHandle) override;
 	void WriteRenderTargetView(RHITexture* texture, RtvHandle dest) override;
 	void WriteDepthStencilView(RHITexture* texture, DsvHandle dest) override;
 	void WriteConstantBufferView(
@@ -66,6 +73,8 @@ public:
 	// Pipeline Creation
 	Result<std::unique_ptr<RHIRootSignature>> CreateRootSignature(const RHIRootSignatureLayout& layout) override;
 	Result<std::unique_ptr<RHIPipelineState>> CreatePipelineState(const RHIPipelineDesc& pipelineDesc) override;
+	Result<std::unique_ptr<RHIPipelineState>> CreateComputePipelineState(
+		const RHIComputePipelineDesc& pipelineDesc) override;
 
 	// Sync Creation
 	Result<std::unique_ptr<RHIFence>> CreateFence() override;

@@ -24,6 +24,9 @@ struct TextureUploadDesc
 	uint32_t width = 0;
 	uint32_t height = 0;
 	uint32_t mipLevels = 1;
+	uint32_t arraySize = 1;
+	// When set, arraySize is 6 and mips are one entry per face in D3D order (+X -X +Y -Y +Z -Z).
+	bool cubeMap = false;
 	ERHITextureUsage usage = ERHITextureUsage::ShaderResource;
 	ERHIFormat format = ERHIFormat::R8G8B8A8_UNORM;
 	std::vector<TextureMipData> mips{};

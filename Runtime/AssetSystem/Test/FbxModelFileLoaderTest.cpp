@@ -281,6 +281,8 @@ namespace
 			detail += " diffuse=" + slot.diffuseTexturePath.string();
 			detail += " normal=" + slot.normalTexturePath.string();
 			detail += " specular=" + slot.specularTexturePath.string();
+			detail += " roughness=" + slot.roughnessTexturePath.string();
+			detail += " metallic=" + slot.metallicTexturePath.string();
 		}
 
 		return FailRuntime(
@@ -330,11 +332,13 @@ namespace
 	{
 		LOG_INFO_F(
 			LogCategory::Asset,
-			"Paladin material '{}': diffuse='{}' normal='{}' specular='{}'",
+			"Paladin material '{}': diffuse='{}' normal='{}' specular='{}' roughness='{}' metallic='{}'",
 			slot.name,
 			slot.diffuseTexturePath.string(),
 			slot.normalTexturePath.string(),
-			slot.specularTexturePath.string());
+			slot.specularTexturePath.string(),
+			slot.roughnessTexturePath.string(),
+			slot.metallicTexturePath.string());
 	}
 
 	return MakeOk();
@@ -407,7 +411,9 @@ namespace
 		const ModelMaterialSlotData& rightSlot = right.materialSlots[slotIndex];
 		if (leftSlot.name != rightSlot.name || leftSlot.diffuseTexturePath != rightSlot.diffuseTexturePath
 			|| leftSlot.normalTexturePath != rightSlot.normalTexturePath
-			|| leftSlot.specularTexturePath != rightSlot.specularTexturePath)
+			|| leftSlot.specularTexturePath != rightSlot.specularTexturePath
+			|| leftSlot.roughnessTexturePath != rightSlot.roughnessTexturePath
+			|| leftSlot.metallicTexturePath != rightSlot.metallicTexturePath)
 		{
 			return false;
 		}

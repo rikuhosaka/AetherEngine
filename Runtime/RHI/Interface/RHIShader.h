@@ -8,3 +8,4 @@ public:
 
 class RHIVertexShader : public RHIShader {};
 class RHIPixelShader : public RHIShader {};
+class RHIComputeShader : public RHIShader {};

@@ -18,6 +18,7 @@ class RHICommandList;
 class RHICommandQueue;
 class RHIVertexShader;
 class RHIPixelShader;
+class RHIComputeShader;
 class RHIBuffer;
 class RHIVertexBuffer;
 class RHIIndexBuffer;
@@ -66,13 +67,21 @@ public:
 		std::span<const std::byte> bytecode) = 0;
 	virtual Result<std::unique_ptr<RHIPixelShader>> CreatePixelShader(
 		std::span<const std::byte> bytecode) = 0;
+	virtual Result<std::unique_ptr<RHIComputeShader>> CreateComputeShader(
+		std::span<const std::byte> bytecode) = 0;
 
 	virtual Result<CbvSrvUavHandle> CreateShaderResourceView(
 		RHITexture* texture,
 		RHIDescriptorAllocator* allocator) = 0;
+	virtual Result<CbvSrvUavHandle> CreateUnorderedAccessView(
+		RHITexture* texture,
+		RHIDescriptorAllocator* allocator) = 0;
 
 	virtual void WriteShaderResourceView(RHITexture* texture, CpuDescHandle destCpuHandle) = 0;
+	virtual void WriteShaderResourceView2DArray(RHITexture* texture, CpuDescHandle destCpuHandle) = 0;
+	virtual void WriteUnorderedAccessView(RHITexture* texture, CpuDescHandle destCpuHandle) = 0;
 	virtual void WriteNullShaderResourceView(CpuDescHandle destCpuHandle) = 0;
+	virtual void WriteNullUnorderedAccessView(CpuDescHandle destCpuHandle) = 0;
 	virtual void WriteRenderTargetView(RHITexture* texture, RtvHandle dest) = 0;
 	virtual void WriteDepthStencilView(RHITexture* texture, DsvHandle dest) = 0;
 	virtual void WriteConstantBufferView(
@@ -102,6 +111,8 @@ public:
 		const RHIRootSignatureLayout& layout) = 0;
 	virtual Result<std::unique_ptr<RHIPipelineState>> CreatePipelineState(
 		const RHIPipelineDesc& pipelineDesc) = 0;
+	virtual Result<std::unique_ptr<RHIPipelineState>> CreateComputePipelineState(
+		const RHIComputePipelineDesc& pipelineDesc) = 0;
 
 	// Sync Creation
 	virtual Result<std::unique_ptr<RHIFence>> CreateFence() = 0;

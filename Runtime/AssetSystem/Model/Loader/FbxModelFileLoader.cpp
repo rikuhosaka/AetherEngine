@@ -13,8 +13,10 @@
 #include <fbxsdk/utils/fbxgeometryconverter.h>
 #include <fbxsdk/utils/fbxrootnodeutility.h>
 
+#include <cctype>
 #include <cmath>
 #include <cstring>
+#include <string>
 #include <system_error>
 #include <unordered_map>
 
@@ -137,6 +139,54 @@ public:
 			assignTexturePath(material->FindProperty(FbxSurfaceMaterial::sBump), slot.normalTexturePath);
 		}
 		assignTexturePath(material->FindProperty(FbxSurfaceMaterial::sSpecular), slot.specularTexturePath);
+		for (FbxProperty property = material->GetFirstProperty(); property.IsValid(); property = material->GetNextProperty(property))
+		{
+			const char* propertyName = property.GetNameAsCStr();
+			if (propertyName == nullptr)
+			{
+				continue;
+			}
+
+			std::string lowerName(propertyName);
+			for (char& character : lowerName)
+			{
+				character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+			}
+			if (lowerName.find("rough") == std::string::npos)
+			{
+				continue;
+			}
+
+			assignTexturePath(property, slot.roughnessTexturePath);
+			if (!slot.roughnessTexturePath.empty())
+			{
+				break;
+			}
+		}
+		for (FbxProperty property = material->GetFirstProperty(); property.IsValid(); property = material->GetNextProperty(property))
+		{
+			const char* propertyName = property.GetNameAsCStr();
+			if (propertyName == nullptr)
+			{
+				continue;
+			}
+
+			std::string lowerName(propertyName);
+			for (char& character : lowerName)
+			{
+				character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+			}
+			if (lowerName.find("metal") == std::string::npos)
+			{
+				continue;
+			}
+
+			assignTexturePath(property, slot.metallicTexturePath);
+			if (!slot.metallicTexturePath.empty())
+			{
+				break;
+			}
+		}
 
 		const uint32_t slotIndex = static_cast<uint32_t>(materialSlots.size());
 		materialSlots.push_back(std::move(slot));

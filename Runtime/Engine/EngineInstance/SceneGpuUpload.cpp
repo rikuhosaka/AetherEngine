@@ -3,6 +3,7 @@
 #include "Runtime/AssetSystem/AssetCache.h"
 #include "Runtime/AssetSystem/Model/Loader/CookedModel.h"
 #include "Runtime/AssetSystem/Texture/Loader/CookedTexture.h"
+#include "Runtime/AssetSystem/Texture/Loader/EnvironmentCubeLoader.h"
 #include "Runtime/AssetSystem/Texture/Loader/TextureFileLoader.h"
 #include "Runtime/Core/IO/Path.h"
 #include "Runtime/Core/Log/LogMacros.h"
@@ -131,6 +132,11 @@ void BindUploadNames(SceneGpuUpload& upload)
 	for (SceneTextureUpload& texture : upload.textures)
 	{
 		texture.image.DebugName = texture.debugName.c_str();
+	}
+
+	if (upload.environmentCube.has_value())
+	{
+		upload.environmentCube->image.DebugName = upload.environmentCube->debugName.c_str();
 	}
 
 	for (SceneModelUpload& model : upload.models)
@@ -269,17 +275,25 @@ Result<void> BuildSceneGpuUpload(
 	std::vector<std::vector<uint32_t>> baseColorByModel{};
 	std::vector<std::vector<uint32_t>> normalByModel{};
 	std::vector<std::vector<uint32_t>> specularByModel{};
+	std::vector<std::vector<uint32_t>> roughnessByModel{};
+	std::vector<std::vector<uint32_t>> metallicByModel{};
 	baseColorByModel.reserve(sources.models.size());
 	normalByModel.reserve(sources.models.size());
 	specularByModel.reserve(sources.models.size());
+	roughnessByModel.reserve(sources.models.size());
+	metallicByModel.reserve(sources.models.size());
 	for (const ModelAssetData& model : sources.models)
 	{
 		std::vector<uint32_t> baseColors{};
 		std::vector<uint32_t> normals{};
 		std::vector<uint32_t> speculars{};
+		std::vector<uint32_t> roughnesses{};
+		std::vector<uint32_t> metallics{};
 		baseColors.reserve(model.materialSlots.size());
 		normals.reserve(model.materialSlots.size());
 		speculars.reserve(model.materialSlots.size());
+		roughnesses.reserve(model.materialSlots.size());
+		metallics.reserve(model.materialSlots.size());
 		for (const ModelMaterialSlotData& slot : model.materialSlots)
 		{
 			const Result<uint32_t> diffuse = ResolveModelTexture(
@@ -319,27 +333,71 @@ Result<void> BuildSceneGpuUpload(
 			if (slot.specularTexturePath.empty())
 			{
 				speculars.push_back(kNoSceneTexture);
+			}
+			else
+			{
+				const Result<uint32_t> specular = ResolveModelTexture(
+					sources,
+					loadedTextures,
+					assetsRoot,
+					slot.specularTexturePath,
+					TextureColorSpace::Linear,
+					"FbxSpecular");
+				if (!specular)
+				{
+					return MakeFail(specular.error.code, specular.error.message);
+				}
+
+				speculars.push_back(specular.value);
+			}
+
+			if (slot.roughnessTexturePath.empty())
+			{
+				roughnesses.push_back(kNoSceneTexture);
+			}
+			else
+			{
+				const Result<uint32_t> roughness = ResolveModelTexture(
+					sources,
+					loadedTextures,
+					assetsRoot,
+					slot.roughnessTexturePath,
+					TextureColorSpace::Linear,
+					"FbxRoughness");
+				if (!roughness)
+				{
+					return MakeFail(roughness.error.code, roughness.error.message);
+				}
+
+				roughnesses.push_back(roughness.value);
+			}
+
+			if (slot.metallicTexturePath.empty())
+			{
+				metallics.push_back(kNoSceneTexture);
 				continue;
 			}
 
-			const Result<uint32_t> specular = ResolveModelTexture(
+			const Result<uint32_t> metallic = ResolveModelTexture(
 				sources,
 				loadedTextures,
 				assetsRoot,
-				slot.specularTexturePath,
+				slot.metallicTexturePath,
 				TextureColorSpace::Linear,
-				"FbxSpecular");
-			if (!specular)
+				"FbxMetallic");
+			if (!metallic)
 			{
-				return MakeFail(specular.error.code, specular.error.message);
+				return MakeFail(metallic.error.code, metallic.error.message);
 			}
 
-			speculars.push_back(specular.value);
+			metallics.push_back(metallic.value);
 		}
 
 		baseColorByModel.push_back(std::move(baseColors));
 		normalByModel.push_back(std::move(normals));
 		specularByModel.push_back(std::move(speculars));
+		roughnessByModel.push_back(std::move(roughnesses));
+		metallicByModel.push_back(std::move(metallics));
 	}
 
 	sources.upload.meshes.reserve(sources.primitives.size());
@@ -389,7 +447,32 @@ Result<void> BuildSceneGpuUpload(
 		model.baseColorBySlot = std::move(baseColorByModel[modelIndex]);
 		model.normalBySlot = std::move(normalByModel[modelIndex]);
 		model.specularBySlot = std::move(specularByModel[modelIndex]);
+		model.roughnessBySlot = std::move(roughnessByModel[modelIndex]);
+		model.metallicBySlot = std::move(metallicByModel[modelIndex]);
 		sources.upload.models.push_back(std::move(model));
+	}
+
+	const std::filesystem::path environmentRelativePath = "Textures/citrus_orchard_road_puresky_4k.hdr";
+	const std::filesystem::path environmentPath = assetsRoot / environmentRelativePath;
+	std::error_code environmentError{};
+	if (std::filesystem::exists(environmentPath, environmentError) && !environmentError)
+	{
+		EnvironmentCubeLoadOptions cubeOptions{};
+		cubeOptions.faceSize = 1024;
+		const Result<EnvironmentCubeImage> cube = LoadEnvironmentCubeFromEquirectangular(
+			environmentPath,
+			cubeOptions);
+		if (!cube)
+		{
+			return MakeFail(cube.error.code, cube.error.message);
+		}
+
+		sources.environmentCube = std::move(cube.value);
+		SceneTextureUpload cubeUpload{};
+		cubeUpload.cacheKey = "envcube|" + environmentRelativePath.generic_string();
+		cubeUpload.debugName = "EnvironmentCube";
+		cubeUpload.image = BuildEnvironmentCubeUploadDesc(*sources.environmentCube, nullptr);
+		sources.upload.environmentCube = std::move(cubeUpload);
 	}
 
 	BindUploadNames(sources.upload);

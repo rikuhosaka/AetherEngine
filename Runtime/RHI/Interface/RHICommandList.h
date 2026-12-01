@@ -36,8 +36,8 @@ public:
 		RHIUploadBuffer* srcUpload,
 		size_t srcOffset,
 		size_t numBytes) = 0;
-	// Copies one mip slice from a placed upload footprint into dstTexture.
-	// dstSubresource: D3D12 subresource index (mip slice for single-array 2D textures).
+	// Copies one mip of one array slice from a placed upload footprint into dstTexture.
+	// dstSubresource: D3D12 subresource index (mip + arraySlice * mipCount).
 	// bytesPerRow: source row pitch in bytes (may include padding).
 	// numRows: mip height in texels; when zero, derived from dstSubresource.
 	virtual void CopyTextureRegion(
@@ -49,6 +49,13 @@ public:
 		uint32_t numRows) = 0;
 	virtual void SetGraphicsRootDescriptorTable(uint32_t index, uint64_t baseDescriptor) = 0;
 	virtual void SetGraphicsRoot32BitConstants(
+		uint32_t rootParameterIndex,
+		uint32_t num32BitValues,
+		const void* data,
+		uint32_t destOffsetIn32BitValues = 0) = 0;
+	virtual void SetComputeRootSignature(const RHIRootSignature* rootSig) = 0;
+	virtual void SetComputeRootDescriptorTable(uint32_t index, uint64_t baseDescriptor) = 0;
+	virtual void SetComputeRoot32BitConstants(
 		uint32_t rootParameterIndex,
 		uint32_t num32BitValues,
 		const void* data,
@@ -76,12 +83,18 @@ public:
         uint32_t instanceCount,
         uint32_t startVertex,
         uint32_t startInstance) = 0;
-    virtual void DrawIndexedInstanced(
-        uint32_t indexCount,
-        uint32_t instanceCount,
-        uint32_t startIndex,
-        int32_t baseVertex,
-        uint32_t startInstance) = 0;
+	virtual void DrawIndexedInstanced(
+		uint32_t indexCount,
+		uint32_t instanceCount,
+		uint32_t startIndex,
+		int32_t baseVertex,
+		uint32_t startInstance) = 0;
+
+	// Compute
+	virtual void Dispatch(
+		uint32_t threadGroupCountX,
+		uint32_t threadGroupCountY,
+		uint32_t threadGroupCountZ) = 0;
 
     // Barrier
 	virtual void ResourceBarrier(RHIResource* resource, ERHIResourceState stateAfter) = 0;

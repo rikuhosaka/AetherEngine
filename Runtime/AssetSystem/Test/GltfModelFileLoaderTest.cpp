@@ -647,7 +647,9 @@ void ExpandWorldBounds(const ModelMeshData& mesh, const float world[16], MeshBou
 	const std::filesystem::path albedo = CanonicalizeIfPossible(directory / "albedo.png");
 	const bool material = asset.materialSlots.size() == 1 && asset.materialSlots[0].name == "Stone"
 		&& asset.materialSlots[0].diffuseTexturePath == albedo && asset.materialSlots[0].normalTexturePath.empty()
-		&& asset.materialSlots[0].specularTexturePath.empty();
+		&& asset.materialSlots[0].specularTexturePath.empty()
+		&& asset.materialSlots[0].roughnessTexturePath.empty()
+		&& asset.materialSlots[0].metallicTexturePath.empty();
 	if (!hierarchy || !triangulated || !uvs || !localBounds || !matrices || !material)
 	{
 		return FailRuntime(
@@ -831,6 +833,39 @@ void ExpandWorldBounds(const ModelMeshData& mesh, const float world[16], MeshBou
 			factorOnly),
 		{});
 }
+
+[[nodiscard]] Result<void> TestRoughnessTexture(const std::filesystem::path& tempRoot)
+{
+	if (!WriteBytes(tempRoot / "rough.png", reinterpret_cast<const std::uint8_t*>("png"), 3))
+	{
+		return FailRuntime(LogCategory::Asset, ErrorCode::FileNotFound, "glTF roughness image could not be written");
+	}
+
+	const char* images =
+		R"({"uri":"albedo.png"},{"uri":"normal.png"},{"uri":"rough.png"},{"uri":"gloss.png"})";
+	const char* material = R"(
+		"name":"Stone",
+		"pbrMetallicRoughness":{"metallicRoughnessTexture":{"index":2}})";
+	if (!WriteText(tempRoot / "roughness.gltf", SpecularMaterialJson("", images, material)))
+	{
+		return FailRuntime(LogCategory::Asset, ErrorCode::FileNotFound, "glTF roughness test file could not be written");
+	}
+
+	const Result<ModelAssetData> loaded = LoadGltfModelAssetDataFromFile(tempRoot / "roughness.gltf");
+	const std::filesystem::path roughnessPath = CanonicalizeIfPossible(tempRoot / "rough.png");
+	if (!loaded || loaded.value.materialSlots.size() != 1
+		|| loaded.value.materialSlots[0].roughnessTexturePath != roughnessPath
+		|| loaded.value.materialSlots[0].metallicTexturePath != roughnessPath
+		|| !loaded.value.materialSlots[0].specularTexturePath.empty())
+	{
+		return FailRuntime(
+			LogCategory::Asset,
+			ErrorCode::InvalidArgument,
+			"glTF metallic-roughness texture should resolve as the roughness and metallic maps");
+	}
+
+	return MakeOk();
+}
 } // namespace
 
 Result<void> RunGltfModelFileLoaderTests()
@@ -993,6 +1028,8 @@ Result<void> RunGltfModelFileLoaderTests()
 		|| textured.value.materialSlots[0].diffuseTexturePath != albedoPath
 		|| textured.value.materialSlots[0].normalTexturePath != normalPath
 		|| !textured.value.materialSlots[0].specularTexturePath.empty()
+		|| !textured.value.materialSlots[0].roughnessTexturePath.empty()
+		|| !textured.value.materialSlots[0].metallicTexturePath.empty()
 		|| !NearlyEqual(textured.value.meshes[0].vertices[1].uv[0], 1.0f))
 	{
 		std::filesystem::remove_all(tempRoot, errorCode);
@@ -1006,6 +1043,12 @@ Result<void> RunGltfModelFileLoaderTests()
 	{
 		std::filesystem::remove_all(tempRoot, errorCode);
 		return specular;
+	}
+
+	if (auto roughness = TestRoughnessTexture(tempRoot); !roughness)
+	{
+		std::filesystem::remove_all(tempRoot, errorCode);
+		return roughness;
 	}
 
 	const std::string dataUriJson = R"({

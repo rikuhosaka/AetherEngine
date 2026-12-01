@@ -42,6 +42,8 @@ struct FbxSubmeshRecord
 	TextureHandle baseColor{};
 	TextureHandle normal{};
 	TextureHandle specular{};
+	TextureHandle roughness{};
+	TextureHandle metallic{};
 	uint32_t submeshIndex = 0;
 	float worldMatrix[16]{};
 };
@@ -79,6 +81,8 @@ private:
 	std::vector<TextureHandle> m_materialTextures{};
 	std::vector<TextureHandle> m_normalTextures{};
 	std::vector<TextureHandle> m_specularTextures{};
+	std::vector<TextureHandle> m_roughnessTextures{};
+	std::vector<TextureHandle> m_metallicTextures{};
 	std::vector<FbxNodeRecord> m_nodes{};
 	std::vector<FbxSubmeshRecord> m_submeshes{};
 };

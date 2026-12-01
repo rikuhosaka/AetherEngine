@@ -7,6 +7,8 @@
 #include "Runtime/Renderer/Pipeline/RootSignatureCache.h"
 #include "Runtime/Renderer/Resource/RenderResourceServices.h"
 #include "Runtime/Renderer/ShaderSystem/ShaderSystemServices.h"
+#include "Runtime/Renderer/Texture/TextureSystemServices.h"
+#include "Runtime/Renderer/Texture/TextureTypes.h"
 #include "Runtime/RHI/Interface/RHICommandList.h"
 
 #include <cassert>
@@ -63,6 +65,22 @@ Result<void> Renderer::Initialize(
 		config.shaderRoot,
 		config.compiledShaderRoot,
 		config.shaderSourcePolicy);
+	m_compute.Configure(
+		device,
+		m_shaderServices.get(),
+		m_rootSignatureCache.get(),
+		m_pipelineStateCache.get(),
+		config.shaderRoot,
+		config.compiledShaderRoot,
+		config.shaderSourcePolicy);
+	m_skybox.Configure(
+		device,
+		m_shaderServices.get(),
+		m_rootSignatureCache.get(),
+		m_pipelineStateCache.get(),
+		config.shaderRoot,
+		config.compiledShaderRoot,
+		config.shaderSourcePolicy);
 	if (auto shadowResult = m_shadowDepth.Initialize(
 			device,
 			m_shaderServices.get(),
@@ -82,6 +100,11 @@ Result<void> Renderer::Initialize(
 void Renderer::SetFrameContext(FrameContext* frameContext)
 {
 	m_frameContext = frameContext;
+}
+
+void Renderer::SetEnvironmentCube(TextureHandle environmentCube)
+{
+	m_environmentCube = environmentCube;
 }
 
 void Renderer::BeginFrame(uint32_t frameIndex)
@@ -135,6 +158,23 @@ void Renderer::Render(RHICommandList* commandList)
 		return;
 	}
 
+	if (m_environmentCube.IsValid())
+	{
+		Texture* environment = m_resourceServices->GetTextureServices().GetTexture(m_environmentCube);
+		if (environment != nullptr && environment->resource != nullptr)
+		{
+			m_compute.Execute(*m_frameContext, commandList, environment->resource.get());
+			if (m_scene.GetSnapshot().hasView && m_compute.GetOutput() != nullptr)
+			{
+				m_skybox.Execute(
+					*m_frameContext,
+					commandList,
+					m_compute.GetOutput(),
+					m_scene.GetSnapshot().frameConstants);
+			}
+		}
+	}
+
 	RendererPassScheduler::ExecuteAll(
 		*m_frameContext,
 		commandList,
@@ -143,6 +183,16 @@ void Renderer::Render(RHICommandList* commandList)
 		*m_rootSignatureCache,
 		*m_pipelineStateCache,
 		m_shadowDepth.GetTexture());
+}
+
+void Renderer::DispatchCompute(RHICommandList* commandList, RHITexture* input)
+{
+	if (m_frameContext == nullptr || commandList == nullptr || input == nullptr)
+	{
+		return;
+	}
+
+	m_compute.Execute(*m_frameContext, commandList, input);
 }
 
 void Renderer::DrawSceneDepthDebug(RHICommandList* commandList)

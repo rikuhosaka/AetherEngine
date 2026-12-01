@@ -37,6 +37,8 @@ struct ModelMaterialSlotData
 	std::filesystem::path diffuseTexturePath;
 	std::filesystem::path normalTexturePath;
 	std::filesystem::path specularTexturePath;
+	std::filesystem::path roughnessTexturePath;
+	std::filesystem::path metallicTexturePath;
 };
 
 struct ModelNodeData

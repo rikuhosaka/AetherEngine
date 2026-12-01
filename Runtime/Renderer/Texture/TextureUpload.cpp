@@ -8,6 +8,7 @@
 #include "Runtime/RHI/Interface/RHIDescriptorAllocator.h"
 #include "Runtime/RHI/Interface/RHIUploadBuffer.h"
 #include "Runtime/RHI/Interface/RHITexture.h"
+#include "Runtime/AssetData/TextureData.h"
 
 #include <cstring>
 #include <vector>
@@ -25,8 +26,16 @@ uint32_t BytesPerPixel(ERHIFormat format)
 	case ERHIFormat::R8G8B8A8_UNORM_SRGB:
 	case ERHIFormat::B8G8R8A8_UNORM:
 		return 4;
-	default:
+	case ERHIFormat::R16G16B16A16_FLOAT:
+		return 8;
+	case ERHIFormat::R32G32B32A32_FLOAT:
+		return 16;
+	case ERHIFormat::R32_TYPELESS:
+	case ERHIFormat::R32_FLOAT:
+	case ERHIFormat::D32_FLOAT:
 		return 4;
+	default:
+		return 0;
 	}
 }
 
@@ -63,16 +72,27 @@ struct MipUploadLayout
 
 [[nodiscard]] Result<std::vector<MipUploadLayout>> BuildMipUploadLayouts(
 	const TextureUploadDesc& desc,
-	uint32_t mipCount)
+	uint32_t mipCount,
+	uint32_t arraySize)
 {
 	const uint32_t bytesPerPixel = BytesPerPixel(desc.format);
+	if (bytesPerPixel == 0)
+	{
+		return FailRuntime<std::vector<MipUploadLayout>>(
+			LogCategory::Asset,
+			ErrorCode::InvalidArgument,
+			"Texture upload format is not supported");
+	}
+
+	const uint32_t subresourceCount = arraySize * mipCount;
 	std::vector<MipUploadLayout> layouts;
-	layouts.reserve(mipCount);
+	layouts.reserve(subresourceCount);
 
 	size_t currentOffset = 0;
-	for (uint32_t mipIndex = 0; mipIndex < mipCount; ++mipIndex)
+	for (uint32_t subresource = 0; subresource < subresourceCount; ++subresource)
 	{
-		const TextureMipData& mip = desc.mips[mipIndex];
+		const uint32_t mipIndex = subresource % mipCount;
+		const TextureMipData& mip = desc.mips[subresource];
 
 		MipUploadLayout layout{};
 		layout.width = mip.width != 0
@@ -170,7 +190,17 @@ Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 	}
 
 	const uint32_t mipCount = ResolveMipCount(desc);
-	if (mipCount == 0 || mipCount != desc.mips.size())
+	const uint32_t arraySize = desc.arraySize == 0 ? 1u : desc.arraySize;
+	if (desc.cubeMap && arraySize != kEnvironmentCubeFaceCount)
+	{
+		return FailRuntime<std::unique_ptr<Texture>>(
+			LogCategory::Asset,
+			ErrorCode::InvalidArgument,
+			"Cube texture upload requires 6 array slices");
+	}
+
+	const uint32_t subresourceCount = arraySize * mipCount;
+	if (mipCount == 0 || subresourceCount != desc.mips.size())
 	{
 		return FailRuntime<std::unique_ptr<Texture>>(
 			LogCategory::Asset,
@@ -178,7 +208,7 @@ Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 			"Texture upload mip count does not match mip data");
 	}
 
-	auto layoutsResult = BuildMipUploadLayouts(desc, mipCount);
+	auto layoutsResult = BuildMipUploadLayouts(desc, mipCount, arraySize);
 	if (!layoutsResult)
 	{
 		return MakeFail<std::unique_ptr<Texture>>(
@@ -202,12 +232,12 @@ Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 
 	const uint32_t bytesPerPixel = BytesPerPixel(desc.format);
 	auto* uploadBase = static_cast<std::byte*>(allocation.cpuAddress);
-	for (uint32_t mipIndex = 0; mipIndex < mipCount; ++mipIndex)
+	for (uint32_t subresource = 0; subresource < subresourceCount; ++subresource)
 	{
 		WriteMipToUploadBuffer(
 			uploadBase,
-			desc.mips[mipIndex],
-			layouts[mipIndex],
+			desc.mips[subresource],
+			layouts[subresource],
 			bytesPerPixel);
 	}
 
@@ -215,6 +245,8 @@ Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 	textureDesc.Width = desc.width;
 	textureDesc.Height = desc.height;
 	textureDesc.MipLevels = mipCount;
+	textureDesc.ArraySize = arraySize;
+	textureDesc.CubeMap = desc.cubeMap;
 	textureDesc.Usage = desc.usage;
 	textureDesc.Format = desc.format;
 	textureDesc.DebugName = desc.DebugName;
@@ -230,12 +262,12 @@ Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 	}
 	texture->resource = std::move(textureResult.value);
 
-	for (uint32_t mipIndex = 0; mipIndex < mipCount; ++mipIndex)
+	for (uint32_t subresource = 0; subresource < subresourceCount; ++subresource)
 	{
-		const MipUploadLayout& layout = layouts[mipIndex];
+		const MipUploadLayout& layout = layouts[subresource];
 		commandList->CopyTextureRegion(
 			texture->resource.get(),
-			mipIndex,
+			subresource,
 			frameContext.uploadBuffer,
 			allocation.offset + layout.offset,
 			layout.rowPitch,

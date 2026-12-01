@@ -16,6 +16,8 @@ struct RHITextureDesc
 	uint32_t Height = 0;
 	uint32_t MipLevels = 1;
 	uint32_t ArraySize = 1;
+	// ArraySize is 6. The SRV is a texture cube; the resource itself is a 2D array.
+	bool CubeMap = false;
 	uint32_t SampleCount = 1;
 	uint32_t SampleQuality = 0;
 	ERHITextureUsage Usage = ERHITextureUsage::ShaderResource;

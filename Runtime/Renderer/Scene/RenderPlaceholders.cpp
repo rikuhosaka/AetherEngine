@@ -178,6 +178,60 @@ bool RenderPlaceholders::EnsureInitialized(
 	}
 	m_resources.specularTexture = specularTextureResult.value;
 
+	TextureUploadDesc roughnessTextureDesc{};
+	roughnessTextureDesc.width = 1;
+	roughnessTextureDesc.height = 1;
+	TextureMipData roughnessMip{};
+	roughnessMip.width = 1;
+	roughnessMip.height = 1;
+	roughnessMip.rowPitch = 4;
+	roughnessMip.pixels = whitePixel;
+	roughnessTextureDesc.mips.push_back(roughnessMip);
+
+	auto roughnessTextureResult = resources.GetTextureServices().UploadTexture(
+		roughnessTextureDesc,
+		frameContext,
+		commandList);
+	if (!roughnessTextureResult)
+	{
+		if (outError != nullptr)
+		{
+			*outError = roughnessTextureResult.error.message;
+		}
+		return false;
+	}
+	m_resources.roughnessTexture = roughnessTextureResult.value;
+
+	const std::array<std::byte, 4> blackPixel = {
+		std::byte{ 0 },
+		std::byte{ 0 },
+		std::byte{ 0 },
+		std::byte{ 255 },
+	};
+	TextureUploadDesc metallicTextureDesc{};
+	metallicTextureDesc.width = 1;
+	metallicTextureDesc.height = 1;
+	TextureMipData metallicMip{};
+	metallicMip.width = 1;
+	metallicMip.height = 1;
+	metallicMip.rowPitch = 4;
+	metallicMip.pixels = blackPixel;
+	metallicTextureDesc.mips.push_back(metallicMip);
+
+	auto metallicTextureResult = resources.GetTextureServices().UploadTexture(
+		metallicTextureDesc,
+		frameContext,
+		commandList);
+	if (!metallicTextureResult)
+	{
+		if (outError != nullptr)
+		{
+			*outError = metallicTextureResult.error.message;
+		}
+		return false;
+	}
+	m_resources.metallicTexture = metallicTextureResult.value;
+
 	MaterialCreateDesc materialDesc{};
 	materialDesc.vertexShaderPath = shaderRoot / "SimpleVS.hlsl";
 	materialDesc.pixelShaderPath = shaderRoot / "SimplePS.hlsl";

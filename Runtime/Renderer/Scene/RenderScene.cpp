@@ -86,6 +86,22 @@ bool SlotMatchesSpecular(std::string_view slotName)
 		|| StringEqualsIgnoreCase(slotName, "g_specularmap");
 }
 
+bool SlotMatchesRoughness(std::string_view slotName)
+{
+	return StringEqualsIgnoreCase(slotName, "roughness")
+		|| StringEqualsIgnoreCase(slotName, "roughnessmap")
+		|| StringEqualsIgnoreCase(slotName, "g_roughness")
+		|| StringEqualsIgnoreCase(slotName, "g_roughnessmap");
+}
+
+bool SlotMatchesMetallic(std::string_view slotName)
+{
+	return StringEqualsIgnoreCase(slotName, "metallic")
+		|| StringEqualsIgnoreCase(slotName, "metallicmap")
+		|| StringEqualsIgnoreCase(slotName, "g_metallic")
+		|| StringEqualsIgnoreCase(slotName, "g_metallicmap");
+}
+
 TextureHandle ResolveTextureHandle(
 	TextureHandle handle,
 	TextureSystemServices& textureServices,
@@ -111,7 +127,9 @@ TextureHandle PickOverrideForSlot(
 	TextureSystemServices& textureServices,
 	TextureHandle albedoPlaceholder,
 	TextureHandle normalPlaceholder,
-	TextureHandle specularPlaceholder)
+	TextureHandle specularPlaceholder,
+	TextureHandle roughnessPlaceholder,
+	TextureHandle metallicPlaceholder)
 {
 	if (SlotMatchesBaseColor(slotName))
 	{
@@ -128,6 +146,16 @@ TextureHandle PickOverrideForSlot(
 		return ResolveTextureHandle(overrides.specular, textureServices, specularPlaceholder);
 	}
 
+	if (SlotMatchesRoughness(slotName))
+	{
+		return ResolveTextureHandle(overrides.roughness, textureServices, roughnessPlaceholder);
+	}
+
+	if (SlotMatchesMetallic(slotName))
+	{
+		return ResolveTextureHandle(overrides.metallic, textureServices, metallicPlaceholder);
+	}
+
 	return albedoPlaceholder;
 }
 
@@ -137,7 +165,9 @@ std::vector<TextureHandle> BuildBoundTextures(
 	TextureSystemServices& textureServices,
 	TextureHandle albedoPlaceholder,
 	TextureHandle normalPlaceholder,
-	TextureHandle specularPlaceholder)
+	TextureHandle specularPlaceholder,
+	TextureHandle roughnessPlaceholder,
+	TextureHandle metallicPlaceholder)
 {
 	std::vector<TextureHandle> boundTextures;
 	for (const ShaderRootBindingSlot& slot : material.bindingSlots)
@@ -175,7 +205,9 @@ std::vector<TextureHandle> BuildBoundTextures(
 					textureServices,
 					albedoPlaceholder,
 					normalPlaceholder,
-					specularPlaceholder);
+					specularPlaceholder,
+					roughnessPlaceholder,
+					metallicPlaceholder);
 			}
 			else if (shaderRegister != 0)
 			{
@@ -260,7 +292,8 @@ bool OverridesEqual(
 	const StoredMaterialParameterOverrides& left,
 	const StoredMaterialParameterOverrides& right)
 {
-	if (left.baseColor != right.baseColor || left.normal != right.normal || left.specular != right.specular)
+	if (left.baseColor != right.baseColor || left.normal != right.normal || left.specular != right.specular
+		|| left.roughness != right.roughness || left.metallic != right.metallic)
 	{
 		return false;
 	}
@@ -401,7 +434,9 @@ void RenderScene::Build(
 			textureServices,
 			placeholders.texture,
 			placeholders.normalTexture,
-			placeholders.specularTexture);
+			placeholders.specularTexture,
+			placeholders.roughnessTexture,
+			placeholders.metallicTexture);
 		const std::vector<std::vector<std::byte>> resolvedConstants =
 			BuildConstantBuffers(*material, object.overrides);
 

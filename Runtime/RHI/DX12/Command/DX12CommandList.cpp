@@ -331,6 +331,42 @@ void DX12CommandList::SetGraphicsRoot32BitConstants(
 	}
 }
 
+void DX12CommandList::SetComputeRootSignature(const RHIRootSignature* rootSig)
+{
+	if (m_impl->commandList && rootSig)
+	{
+		const DX12RootSignature* dxRootSig = static_cast<const DX12RootSignature*>(rootSig);
+		ID3D12RootSignature* rootSignature = dxRootSig->GetImpl()->rootSignature.Get();
+		m_impl->commandList->SetComputeRootSignature(rootSignature);
+	}
+}
+
+void DX12CommandList::SetComputeRootDescriptorTable(uint32_t index, uint64_t baseDescriptor)
+{
+	if (m_impl->commandList)
+	{
+		D3D12_GPU_DESCRIPTOR_HANDLE handle = {};
+		handle.ptr = baseDescriptor;
+		m_impl->commandList->SetComputeRootDescriptorTable(index, handle);
+	}
+}
+
+void DX12CommandList::SetComputeRoot32BitConstants(
+	uint32_t rootParameterIndex,
+	uint32_t num32BitValues,
+	const void* data,
+	uint32_t destOffsetIn32BitValues)
+{
+	if (m_impl->commandList != nullptr && data != nullptr && num32BitValues > 0)
+	{
+		m_impl->commandList->SetComputeRoot32BitConstants(
+			rootParameterIndex,
+			num32BitValues,
+			data,
+			destOffsetIn32BitValues);
+	}
+}
+
 void
 DX12CommandList::IASetVertexBuffers(uint32_t startSlot, std::span<const RHIVertexBufferView> views)
 {
@@ -504,6 +540,17 @@ DX12CommandList::DrawIndexedInstanced(
 	if (m_impl->commandList)
 	{
 		m_impl->commandList->DrawIndexedInstanced(indexCount, instanceCount, startIndex, baseVertex, startInstance);
+	}
+}
+
+void DX12CommandList::Dispatch(
+	uint32_t threadGroupCountX,
+	uint32_t threadGroupCountY,
+	uint32_t threadGroupCountZ)
+{
+	if (m_impl->commandList)
+	{
+		m_impl->commandList->Dispatch(threadGroupCountX, threadGroupCountY, threadGroupCountZ);
 	}
 }
 

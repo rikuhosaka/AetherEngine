@@ -768,6 +768,17 @@ struct GltfImporter
 			slot.specularTexturePath = std::move(specular.value);
 		}
 
+		if (material->has_pbr_metallic_roughness)
+		{
+			auto roughness = ResolveTextureView(material->pbr_metallic_roughness.metallic_roughness_texture, false);
+			if (!roughness)
+			{
+				return MakeFail<uint32_t>(roughness.error.code, roughness.error.message);
+			}
+			slot.roughnessTexturePath = roughness.value;
+			slot.metallicTexturePath = roughness.value;
+		}
+
 		const uint32_t slotIndex = static_cast<uint32_t>(asset.materialSlots.size());
 		asset.materialSlots.push_back(std::move(slot));
 		materialSlots.emplace(material, slotIndex);
@@ -795,7 +806,8 @@ struct GltfImporter
 		const cgltf_accessor* uvAccessor = cgltf_find_accessor(&primitive, cgltf_attribute_type_texcoord, 0);
 		const ModelMaterialSlotData& slot = asset.materialSlots[materialSlot.value];
 		const bool needsUv = !slot.diffuseTexturePath.empty() || !slot.normalTexturePath.empty()
-			|| !slot.specularTexturePath.empty();
+			|| !slot.specularTexturePath.empty() || !slot.roughnessTexturePath.empty()
+			|| !slot.metallicTexturePath.empty();
 		if (needsUv && (uvAccessor == nullptr || uvAccessor->count != positionAccessor->count))
 		{
 			return FailRuntime(
@@ -1108,7 +1120,10 @@ struct GltfImporter
 			: nullptr;
 		const cgltf_texture_view* specularView = SpecularColorTextureView(material);
 		const cgltf_texture* specular = specularView != nullptr ? specularView->texture : nullptr;
-		const cgltf_texture* textures[] = { baseColor, material.normal_texture.texture, specular };
+		const cgltf_texture* roughness = material.has_pbr_metallic_roughness
+			? material.pbr_metallic_roughness.metallic_roughness_texture.texture
+			: nullptr;
+		const cgltf_texture* textures[] = { baseColor, material.normal_texture.texture, specular, roughness };
 		for (const cgltf_texture* texture : textures)
 		{
 			if (texture != nullptr && texture->image == image)

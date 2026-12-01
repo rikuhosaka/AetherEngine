@@ -10,6 +10,8 @@ namespace
 		return ERHIFormat::R8G8B8A8_UNORM_SRGB;
 	case TextureImageFormat::R8G8B8A8_UNORM:
 		return ERHIFormat::R8G8B8A8_UNORM;
+	case TextureImageFormat::R16G16B16A16_FLOAT:
+		return ERHIFormat::R16G16B16A16_FLOAT;
 	}
 
 	return ERHIFormat::Unknown;
@@ -35,6 +37,32 @@ TextureUploadDesc BuildTextureUploadDesc(
 		mip.height = sourceMip.height;
 		mip.rowPitch = sourceMip.rowPitch;
 		mip.pixels = sourceMip.pixels;
+		uploadDesc.mips.push_back(mip);
+	}
+
+	return uploadDesc;
+}
+
+TextureUploadDesc BuildEnvironmentCubeUploadDesc(
+	const EnvironmentCubeImage& image,
+	const char* debugName)
+{
+	TextureUploadDesc uploadDesc{};
+	uploadDesc.width = image.faceSize;
+	uploadDesc.height = image.faceSize;
+	uploadDesc.mipLevels = 1;
+	uploadDesc.arraySize = kEnvironmentCubeFaceCount;
+	uploadDesc.cubeMap = true;
+	uploadDesc.format = ToRhiFormat(image.format);
+	uploadDesc.DebugName = debugName;
+	uploadDesc.mips.reserve(kEnvironmentCubeFaceCount);
+	for (const TextureImageMip& face : image.faces)
+	{
+		TextureMipData mip{};
+		mip.width = face.width;
+		mip.height = face.height;
+		mip.rowPitch = face.rowPitch;
+		mip.pixels = face.pixels;
 		uploadDesc.mips.push_back(mip);
 	}
 

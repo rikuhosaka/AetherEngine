@@ -396,12 +396,17 @@ Result<UploadedSceneAssets> RenderSystem::UploadScene(
 			"RenderSystem::UploadScene requires render resources");
 	}
 
-	return UploadSceneAssets(
+	auto uploaded = UploadSceneAssets(
 		upload,
 		*m_render.resources,
 		frameContext,
 		frameContext.graphicsCommandList,
 		m_config.renderer.shaderRoot);
+	if (uploaded && m_impl != nullptr && m_impl->renderer != nullptr)
+	{
+		m_impl->renderer->SetEnvironmentCube(uploaded.value.environmentCube);
+	}
+	return uploaded;
 }
 
 Result<void> RenderSystem::Render(

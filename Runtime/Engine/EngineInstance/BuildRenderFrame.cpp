@@ -76,6 +76,8 @@ ExtractedObjectSnapshot MakeExtractedObject(
 	object.overrides.baseColor = ToTextureHandle(renderable.overrides.baseColor);
 	object.overrides.normal = ToTextureHandle(renderable.overrides.normal);
 	object.overrides.specular = ToTextureHandle(renderable.overrides.specular);
+	object.overrides.roughness = ToTextureHandle(renderable.overrides.roughness);
+	object.overrides.metallic = ToTextureHandle(renderable.overrides.metallic);
 	object.overrides.parameters.reserve(renderable.overrides.parameters.size());
 	for (const WorldMaterialParameterBlock& block : renderable.overrides.parameters)
 	{

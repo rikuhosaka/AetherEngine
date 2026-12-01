@@ -11,6 +11,7 @@
 #include "Runtime/RHI/DX12/Resource/DX12Texture.h"
 #include "Runtime/RHI/DX12/Resource/DX12VertexShader.h"
 #include "Runtime/RHI/DX12/Resource/DX12PixelShader.h"
+#include "Runtime/RHI/DX12/Resource/DX12ComputeShader.h"
 #include "Runtime/RHI/DX12/Common/DX12Format.h"
 #include "Runtime/RHI/DX12/Resource/ResourceImpl.h"
 #include "Runtime/RHI/DX12/Descriptor/DX12DescriptorAllocator.h"
@@ -27,6 +28,66 @@
 #include "Runtime/RHI/DX12/Debug/DX12Dred.h"
 #include "Runtime/RHI/DX12/Debug/DX12DebugSettings.h"
 #include "Runtime/RHI/DX12/Debug/DX12Pix.h"
+
+namespace
+{
+void FillShaderResourceViewDesc(D3D12_SHADER_RESOURCE_VIEW_DESC& srvDesc, const DX12Texture& texture)
+{
+	srvDesc = {};
+	srvDesc.Format = ToDxgiFormat(texture.GetShaderResourceViewFormat());
+	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	if (texture.IsCubeMap())
+	{
+		srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+		srvDesc.TextureCube.MostDetailedMip = 0;
+		srvDesc.TextureCube.MipLevels = texture.GetMipLevels();
+		srvDesc.TextureCube.ResourceMinLODClamp = 0.0f;
+		return;
+	}
+
+	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	srvDesc.Texture2D.MostDetailedMip = 0;
+	srvDesc.Texture2D.MipLevels = texture.GetMipLevels();
+	srvDesc.Texture2D.PlaneSlice = 0;
+	srvDesc.Texture2D.ResourceMinLODClamp = 0.0f;
+}
+
+void FillTexture2DArrayShaderResourceViewDesc(
+	D3D12_SHADER_RESOURCE_VIEW_DESC& srvDesc,
+	const DX12Texture& texture)
+{
+	srvDesc = {};
+	srvDesc.Format = ToDxgiFormat(texture.GetShaderResourceViewFormat());
+	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+	srvDesc.Texture2DArray.MostDetailedMip = 0;
+	srvDesc.Texture2DArray.MipLevels = texture.GetMipLevels();
+	srvDesc.Texture2DArray.FirstArraySlice = 0;
+	srvDesc.Texture2DArray.ArraySize = texture.GetArraySize() > 0 ? texture.GetArraySize() : 1u;
+	srvDesc.Texture2DArray.PlaneSlice = 0;
+	srvDesc.Texture2DArray.ResourceMinLODClamp = 0.0f;
+}
+
+void FillUnorderedAccessViewDesc(D3D12_UNORDERED_ACCESS_VIEW_DESC& uavDesc, const DX12Texture& texture)
+{
+	uavDesc = {};
+	uavDesc.Format = ToDxgiFormat(texture.GetShaderResourceViewFormat());
+	const uint32_t arraySize = texture.GetArraySize() > 0 ? texture.GetArraySize() : 1u;
+	if (arraySize > 1 || texture.IsCubeMap())
+	{
+		uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
+		uavDesc.Texture2DArray.MipSlice = 0;
+		uavDesc.Texture2DArray.FirstArraySlice = 0;
+		uavDesc.Texture2DArray.ArraySize = arraySize;
+		uavDesc.Texture2DArray.PlaneSlice = 0;
+		return;
+	}
+
+	uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+	uavDesc.Texture2D.MipSlice = 0;
+	uavDesc.Texture2D.PlaneSlice = 0;
+}
+} // namespace
 
 DeviceImpl* DX12Device::GetImpl() const
 {
@@ -185,6 +246,11 @@ Result<std::unique_ptr<RHIPixelShader>> DX12Device::CreatePixelShader(std::span<
 	return CastResourceResult<RHIPixelShader, DX12PixelShader>(DX12PixelShader::Create(bytecode));
 }
 
+Result<std::unique_ptr<RHIComputeShader>> DX12Device::CreateComputeShader(std::span<const std::byte> bytecode)
+{
+	return CastResourceResult<RHIComputeShader, DX12ComputeShader>(DX12ComputeShader::Create(bytecode));
+}
+
 Result<CbvSrvUavHandle> DX12Device::CreateShaderResourceView(
 	RHITexture* texture,
 	RHIDescriptorAllocator* allocator)
@@ -215,16 +281,56 @@ Result<CbvSrvUavHandle> DX12Device::CreateShaderResourceView(
 	const CpuDescHandle cpuHandle = dxAllocator->GetCpuHandle(index);
 	const GpuDescHandle gpuHandle = dxAllocator->GetGpuHandle(index);
 
-	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-	srvDesc.Format = ToDxgiFormat(dxTexture->GetShaderResourceViewFormat());
-	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-	srvDesc.Texture2D.MipLevels = dxTexture->GetMipLevels();
+	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+	FillShaderResourceViewDesc(srvDesc, *dxTexture);
 
 	ID3D12Device* device = GetImpl()->device.Get();
 	device->CreateShaderResourceView(
 		resource->resource.Get(),
 		&srvDesc,
+		{ cpuHandle.ptr });
+
+	return MakeOk(CbvSrvUavHandle{ cpuHandle, gpuHandle });
+}
+
+Result<CbvSrvUavHandle> DX12Device::CreateUnorderedAccessView(
+	RHITexture* texture,
+	RHIDescriptorAllocator* allocator)
+{
+	if (texture == nullptr || allocator == nullptr)
+	{
+		return FailInternal<CbvSrvUavHandle>(LogCategory::RHI, ErrorCode::InvalidArgument,
+			"Texture or allocator is null");
+	}
+
+	auto* dxTexture = static_cast<DX12Texture*>(texture);
+	auto* dxAllocator = static_cast<DX12DescriptorAllocator*>(allocator);
+	ResourceImpl* resource = dxTexture->GetResourceImpl();
+	if (resource == nullptr || resource->resource == nullptr)
+	{
+		return FailRuntime<CbvSrvUavHandle>(LogCategory::RHI, ErrorCode::InvalidArgument,
+			"Texture resource is invalid");
+	}
+
+	const uint32_t index = dxAllocator->Allocate();
+	if (index == UINT32_MAX)
+	{
+		return MakeFail<CbvSrvUavHandle>(
+			ErrorCode::ResourceCreationFailed,
+			"Failed to allocate unordered access view descriptor");
+	}
+
+	const CpuDescHandle cpuHandle = dxAllocator->GetCpuHandle(index);
+	const GpuDescHandle gpuHandle = dxAllocator->GetGpuHandle(index);
+
+	D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
+	FillUnorderedAccessViewDesc(uavDesc, *dxTexture);
+
+	ID3D12Device* device = GetImpl()->device.Get();
+	device->CreateUnorderedAccessView(
+		resource->resource.Get(),
+		nullptr,
+		&uavDesc,
 		{ cpuHandle.ptr });
 
 	return MakeOk(CbvSrvUavHandle{ cpuHandle, gpuHandle });
@@ -244,15 +350,59 @@ void DX12Device::WriteShaderResourceView(RHITexture* texture, CpuDescHandle dest
 		return;
 	}
 
-	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-	srvDesc.Format = ToDxgiFormat(dxTexture->GetShaderResourceViewFormat());
-	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-	srvDesc.Texture2D.MipLevels = dxTexture->GetMipLevels();
+	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+	FillShaderResourceViewDesc(srvDesc, *dxTexture);
 
 	GetImpl()->device->CreateShaderResourceView(
 		resource->resource.Get(),
 		&srvDesc,
+		{ destCpuHandle.ptr });
+}
+
+void DX12Device::WriteShaderResourceView2DArray(RHITexture* texture, CpuDescHandle destCpuHandle)
+{
+	if (texture == nullptr || destCpuHandle.ptr == 0)
+	{
+		return;
+	}
+
+	auto* dxTexture = static_cast<DX12Texture*>(texture);
+	ResourceImpl* resource = dxTexture->GetResourceImpl();
+	if (resource == nullptr || resource->resource == nullptr)
+	{
+		return;
+	}
+
+	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+	FillTexture2DArrayShaderResourceViewDesc(srvDesc, *dxTexture);
+
+	GetImpl()->device->CreateShaderResourceView(
+		resource->resource.Get(),
+		&srvDesc,
+		{ destCpuHandle.ptr });
+}
+
+void DX12Device::WriteUnorderedAccessView(RHITexture* texture, CpuDescHandle destCpuHandle)
+{
+	if (texture == nullptr || destCpuHandle.ptr == 0)
+	{
+		return;
+	}
+
+	auto* dxTexture = static_cast<DX12Texture*>(texture);
+	ResourceImpl* resource = dxTexture->GetResourceImpl();
+	if (resource == nullptr || resource->resource == nullptr)
+	{
+		return;
+	}
+
+	D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
+	FillUnorderedAccessViewDesc(uavDesc, *dxTexture);
+
+	GetImpl()->device->CreateUnorderedAccessView(
+		resource->resource.Get(),
+		nullptr,
+		&uavDesc,
 		{ destCpuHandle.ptr });
 }
 
@@ -273,6 +423,22 @@ void DX12Device::WriteNullShaderResourceView(CpuDescHandle destCpuHandle)
 	srvDesc.Texture2D.ResourceMinLODClamp = 0.0f;
 
 	GetImpl()->device->CreateShaderResourceView(nullptr, &srvDesc, { destCpuHandle.ptr });
+}
+
+void DX12Device::WriteNullUnorderedAccessView(CpuDescHandle destCpuHandle)
+{
+	if (destCpuHandle.ptr == 0)
+	{
+		return;
+	}
+
+	D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
+	uavDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+	uavDesc.Texture2D.MipSlice = 0;
+	uavDesc.Texture2D.PlaneSlice = 0;
+
+	GetImpl()->device->CreateUnorderedAccessView(nullptr, nullptr, &uavDesc, { destCpuHandle.ptr });
 }
 
 void DX12Device::WriteRenderTargetView(RHITexture* texture, RtvHandle dest)
@@ -421,6 +587,12 @@ Result<std::unique_ptr<RHIRootSignature>> DX12Device::CreateRootSignature(const 
 }
 
 Result<std::unique_ptr<RHIPipelineState>> DX12Device::CreatePipelineState(const RHIPipelineDesc& pipelineDesc)
+{
+	return CastResourceResult<RHIPipelineState, DX12PipelineState>(DX12PipelineState::Create(pipelineDesc, this));
+}
+
+Result<std::unique_ptr<RHIPipelineState>> DX12Device::CreateComputePipelineState(
+	const RHIComputePipelineDesc& pipelineDesc)
 {
 	return CastResourceResult<RHIPipelineState, DX12PipelineState>(DX12PipelineState::Create(pipelineDesc, this));
 }

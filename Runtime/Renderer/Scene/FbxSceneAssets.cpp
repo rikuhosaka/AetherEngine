@@ -124,8 +124,14 @@ Result<void> FbxSceneAssets::EnsureInitialized(
 	m_normalTextures.resize(model.normalBySlot.size());
 	m_specularTextures.clear();
 	m_specularTextures.resize(model.specularBySlot.size());
+	m_roughnessTextures.clear();
+	m_roughnessTextures.resize(model.roughnessBySlot.size());
+	m_metallicTextures.clear();
+	m_metallicTextures.resize(model.metallicBySlot.size());
 	if (model.baseColorBySlot.size() != model.normalBySlot.size()
-		|| model.baseColorBySlot.size() != model.specularBySlot.size())
+		|| model.baseColorBySlot.size() != model.specularBySlot.size()
+		|| model.baseColorBySlot.size() != model.roughnessBySlot.size()
+		|| model.baseColorBySlot.size() != model.metallicBySlot.size())
 	{
 		return FailInternal(LogCategory::Asset, ErrorCode::InvalidArgument,
 			"FbxSceneAssets material texture slots do not match");
@@ -151,18 +157,40 @@ Result<void> FbxSceneAssets::EnsureInitialized(
 			m_normalTextures[slotIndex] = normal.value;
 		}
 
-		if (model.specularBySlot[slotIndex] == kNoSceneTexture)
+		if (model.specularBySlot[slotIndex] != kNoSceneTexture)
+		{
+			const Result<TextureHandle> specular = TextureAt(textures, model.specularBySlot[slotIndex]);
+			if (!specular)
+			{
+				return MakeFail(specular.error.code, specular.error.message);
+			}
+
+			m_specularTextures[slotIndex] = specular.value;
+		}
+
+		if (model.roughnessBySlot[slotIndex] != kNoSceneTexture)
+		{
+			const Result<TextureHandle> roughness = TextureAt(textures, model.roughnessBySlot[slotIndex]);
+			if (!roughness)
+			{
+				return MakeFail(roughness.error.code, roughness.error.message);
+			}
+
+			m_roughnessTextures[slotIndex] = roughness.value;
+		}
+
+		if (model.metallicBySlot[slotIndex] == kNoSceneTexture)
 		{
 			continue;
 		}
 
-		const Result<TextureHandle> specular = TextureAt(textures, model.specularBySlot[slotIndex]);
-		if (!specular)
+		const Result<TextureHandle> metallic = TextureAt(textures, model.metallicBySlot[slotIndex]);
+		if (!metallic)
 		{
-			return MakeFail(specular.error.code, specular.error.message);
+			return MakeFail(metallic.error.code, metallic.error.message);
 		}
 
-		m_specularTextures[slotIndex] = specular.value;
+		m_metallicTextures[slotIndex] = metallic.value;
 	}
 
 	MaterialCreateDesc materialDesc{};
@@ -245,6 +273,8 @@ Result<void> FbxSceneAssets::EnsureInitialized(
 				submesh.baseColor = m_materialTextures[materialSlot];
 				submesh.normal = m_normalTextures[materialSlot];
 				submesh.specular = m_specularTextures[materialSlot];
+				submesh.roughness = m_roughnessTextures[materialSlot];
+				submesh.metallic = m_metallicTextures[materialSlot];
 			}
 			else if (!m_materialTextures.empty())
 			{

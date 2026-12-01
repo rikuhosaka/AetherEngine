@@ -29,6 +29,8 @@ struct StoredMaterialParameterOverrides
 	TextureHandle baseColor{};
 	TextureHandle normal{};
 	TextureHandle specular{};
+	TextureHandle roughness{};
+	TextureHandle metallic{};
 	std::vector<StoredMaterialParameterBlock> parameters{};
 };
 

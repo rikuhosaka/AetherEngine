@@ -28,6 +28,7 @@ public:
 	ERHIFormat GetFormat() const { return m_desc.Format; }
 	[[nodiscard]] ERHIFormat GetDepthStencilViewFormat() const;
 	[[nodiscard]] ERHIFormat GetShaderResourceViewFormat() const;
+	[[nodiscard]] bool IsCubeMap() const { return m_desc.CubeMap; }
 
 	[[nodiscard]] bool IsValid() const;
 

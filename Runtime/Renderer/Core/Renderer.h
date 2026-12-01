@@ -3,8 +3,11 @@
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/Renderer/Core/RendererConfig.h"
 #include "Runtime/Renderer/Resource/FrameContext.h"
+#include "Runtime/Renderer/Pass/ComputePass.h"
 #include "Runtime/Renderer/Pass/SceneDepthDebugPass.h"
 #include "Runtime/Renderer/Pass/ShadowDepthPass.h"
+#include "Runtime/Renderer/Pass/SkyboxPass.h"
+#include "Runtime/Renderer/Texture/TextureTypes.h"
 #include "Runtime/Renderer/Scene/RenderScene.h"
 
 #include <cstdint>
@@ -30,13 +33,17 @@ public:
 		RHIDescriptorAllocator* descriptorAllocator,
 		const RendererConfig& config);
 	void SetFrameContext(FrameContext* frameContext);
+	void SetEnvironmentCube(TextureHandle environmentCube);
 
 	void BeginFrame(uint32_t frameIndex);
 	void BuildScene(RHICommandList* commandList, const RenderFrame& frame);
 	void RenderShadow(RHICommandList* commandList);
 	void Render(RHICommandList* commandList);
 	void DrawSceneDepthDebug(RHICommandList* commandList);
+	void DispatchCompute(RHICommandList* commandList, RHITexture* input);
 	void EndFrame();
+
+	[[nodiscard]] RHITexture* GetComputeOutput() const noexcept { return m_compute.GetOutput(); }
 
 	[[nodiscard]] bool IsSceneBuilt() const noexcept { return m_sceneBuilt; }
 
@@ -60,6 +67,9 @@ private:
 	std::filesystem::path m_shaderRoot{};
 	SceneDepthDebugPass m_sceneDepthDebug{};
 	ShadowDepthPass m_shadowDepth{};
+	ComputePass m_compute{};
+	SkyboxPass m_skybox{};
+	TextureHandle m_environmentCube{};
 	uint32_t m_frameIndex = 0;
 	bool m_sceneBuilt = false;
 	bool m_visualizeSceneDepth = false;

@@ -17,6 +17,8 @@ struct RenderPlaceholderResources
 	TextureHandle texture{};
 	TextureHandle normalTexture{};
 	TextureHandle specularTexture{};
+	TextureHandle roughnessTexture{};
+	TextureHandle metallicTexture{};
 	MaterialInstanceHandle materialInstance{};
 };
 

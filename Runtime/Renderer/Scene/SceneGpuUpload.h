@@ -4,6 +4,7 @@
 #include "Runtime/Renderer/Texture/TextureTypes.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,8 @@ struct SceneModelUpload
 	std::vector<uint32_t> baseColorBySlot{};
 	std::vector<uint32_t> normalBySlot{};
 	std::vector<uint32_t> specularBySlot{};
+	std::vector<uint32_t> roughnessBySlot{};
+	std::vector<uint32_t> metallicBySlot{};
 };
 
 struct SceneGpuUpload
@@ -48,4 +51,5 @@ struct SceneGpuUpload
 	std::vector<SceneMeshUpload> meshes{};
 	std::vector<SceneTextureUpload> textures{};
 	std::vector<SceneModelUpload> models{};
+	std::optional<SceneTextureUpload> environmentCube{};
 };

@@ -8,6 +8,7 @@
 #include "Runtime/Renderer/Scene/SceneGpuUpload.h"
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,7 @@ struct SceneGpuUploadSources
 	std::vector<TextureImageData> textures{};
 	std::vector<std::string> textureCacheKeys{};
 	std::vector<std::string> textureDebugNames{};
+	std::optional<EnvironmentCubeImage> environmentCube{};
 	SceneGpuUpload upload{};
 };
 
