@@ -12,7 +12,8 @@ void RendererPassScheduler::ExecuteAll(
 	RenderResourceServices& resources,
 	RootSignatureCache& rootSignatureCache,
 	PipelineStateCache& pipelineStateCache,
-	RHITexture* shadowMap)
+	RHITexture* shadowMap,
+	RHITexture* irradianceMap)
 {
 	// Fixed pass order. Register new passes here as they are implemented.
 	OpaqueMeshPass::Execute(
@@ -24,7 +25,8 @@ void RendererPassScheduler::ExecuteAll(
 		resources.GetMaterialServices(),
 		rootSignatureCache,
 		pipelineStateCache,
-		shadowMap);
+		shadowMap,
+		irradianceMap);
 	OpaqueMeshPass::Execute(
 		frameContext,
 		commandList,
@@ -34,5 +36,6 @@ void RendererPassScheduler::ExecuteAll(
 		resources.GetMaterialServices(),
 		rootSignatureCache,
 		pipelineStateCache,
-		shadowMap);
+		shadowMap,
+		irradianceMap);
 }

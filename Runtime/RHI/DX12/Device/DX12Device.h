@@ -45,8 +45,12 @@ public:
 
 	void WriteShaderResourceView(RHITexture* texture, CpuDescHandle destCpuHandle) override;
 	void WriteShaderResourceView2DArray(RHITexture* texture, CpuDescHandle destCpuHandle) override;
-	void WriteUnorderedAccessView(RHITexture* texture, CpuDescHandle destCpuHandle) override;
+	void WriteUnorderedAccessView(
+		RHITexture* texture,
+		CpuDescHandle destCpuHandle,
+		uint32_t mipSlice = 0) override;
 	void WriteNullShaderResourceView(CpuDescHandle destCpuHandle) override;
+	void WriteNullCubeShaderResourceView(CpuDescHandle destCpuHandle) override;
 	void WriteNullUnorderedAccessView(CpuDescHandle destCpuHandle) override;
 	void WriteRenderTargetView(RHITexture* texture, RtvHandle dest) override;
 	void WriteDepthStencilView(RHITexture* texture, DsvHandle dest) override;

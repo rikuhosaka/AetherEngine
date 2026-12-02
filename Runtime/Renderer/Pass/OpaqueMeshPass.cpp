@@ -26,7 +26,8 @@ void OpaqueMeshPass::Execute(
 	MaterialSystemServices& materialServices,
 	RootSignatureCache& rootSignatureCache,
 	PipelineStateCache& pipelineStateCache,
-	RHITexture* shadowMap)
+	RHITexture* shadowMap,
+	RHITexture* irradianceMap)
 {
 	if (commandList == nullptr)
 	{
@@ -103,7 +104,8 @@ void OpaqueMeshPass::Execute(
 				*material,
 				*instance,
 				materialServices.GetTextureServices(),
-				shadowMap))
+				shadowMap,
+				irradianceMap))
 		{
 			LOG_ERROR(LogCategory::Renderer, "Failed to bind material for render item");
 			continue;

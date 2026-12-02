@@ -1,30 +1,7 @@
 #ifndef BRDF_HLSLI
 #define BRDF_HLSLI
 
-float DistributionGGX(float NdotH, float roughness)
-{
-    float PI = 3.14159265358979323846;
-    float a = roughness * roughness;
-    float a2 = a * a;
-    float denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
-    denom = PI * denom * denom;
-    return a2 / max(denom, 0.0000001);
-}
-
-float GeometrySchlickGGX(float NdotX, float roughness)
-{
-    float r = roughness + 1.0;
-    float k = (r * r) / 8.0;
-    float denom = NdotX * (1.0 - k) + k;
-    return NdotX / max(denom, 0.0000001);
-}
-
-float GeometrySmith(float NdotV, float NdotL, float roughness)
-{
-    float ggx1 = GeometrySchlickGGX(NdotV, roughness);
-    float ggx2 = GeometrySchlickGGX(NdotL, roughness);
-    return ggx1 * ggx2;
-}
+#include "GGX.hlsli"
 
 float3 FresnelSchlick(float VdotH, float3 F0)
 {

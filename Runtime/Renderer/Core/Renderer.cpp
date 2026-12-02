@@ -73,6 +73,14 @@ Result<void> Renderer::Initialize(
 		config.shaderRoot,
 		config.compiledShaderRoot,
 		config.shaderSourcePolicy);
+	m_prefilter.Configure(
+		device,
+		m_shaderServices.get(),
+		m_rootSignatureCache.get(),
+		m_pipelineStateCache.get(),
+		config.shaderRoot,
+		config.compiledShaderRoot,
+		config.shaderSourcePolicy);
 	m_skybox.Configure(
 		device,
 		m_shaderServices.get(),
@@ -163,13 +171,21 @@ void Renderer::Render(RHICommandList* commandList)
 		Texture* environment = m_resourceServices->GetTextureServices().GetTexture(m_environmentCube);
 		if (environment != nullptr && environment->resource != nullptr)
 		{
-			m_compute.Execute(*m_frameContext, commandList, environment->resource.get());
-			if (m_scene.GetSnapshot().hasView && m_compute.GetOutput() != nullptr)
+			RHITexture* environmentTexture = environment->resource.get();
+			m_compute.Execute(*m_frameContext, commandList, environmentTexture);
+			if (m_prefilterSource != m_environmentCube)
+			{
+				if (m_prefilter.Execute(*m_frameContext, commandList, environmentTexture))
+				{
+					m_prefilterSource = m_environmentCube;
+				}
+			}
+			if (m_scene.GetSnapshot().hasView)
 			{
 				m_skybox.Execute(
 					*m_frameContext,
 					commandList,
-					m_compute.GetOutput(),
+					environmentTexture,
 					m_scene.GetSnapshot().frameConstants);
 			}
 		}
@@ -182,7 +198,8 @@ void Renderer::Render(RHICommandList* commandList)
 		*m_resourceServices,
 		*m_rootSignatureCache,
 		*m_pipelineStateCache,
-		m_shadowDepth.GetTexture());
+		m_shadowDepth.GetTexture(),
+		m_compute.GetOutput());
 }
 
 void Renderer::DispatchCompute(RHICommandList* commandList, RHITexture* input)

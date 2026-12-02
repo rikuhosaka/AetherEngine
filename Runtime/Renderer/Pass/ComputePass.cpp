@@ -20,15 +20,26 @@
 #include "Runtime/RHI/Interface/RHIShader.h"
 #include "Runtime/RHI/Interface/RHITexture.h"
 #include "Runtime/RHI/Interface/RHITransientDescriptorAllocator.h"
+#include "Runtime/RHI/Interface/RHIUploadBuffer.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 
 namespace
 {
-// CubeCopyCS.hlsl の numthreads。リフレクションはグループサイズを返さない。
+// IrradianceMapCS.hlsl の numthreads。リフレクションはグループサイズを返さない。
 constexpr uint32_t kThreadGroupX = 8;
 constexpr uint32_t kThreadGroupY = 8;
+constexpr uint32_t kIrradianceFaceSize = 32;
+constexpr uint32_t kIrradianceSampleCount = 128;
+
+struct IrradianceMapConstants
+{
+	uint32_t outputSize = kIrradianceFaceSize;
+	uint32_t sampleCount = kIrradianceSampleCount;
+	uint32_t padding[2]{};
+};
 
 struct ResolvedShaderAsset
 {
@@ -175,14 +186,17 @@ void ComputePass::Execute(
 	{
 		return;
 	}
-	const uint32_t faceCount = input->GetArraySize() > 0 ? input->GetArraySize() : 1u;
-	if (!EnsureReady() || !EnsureOutput(input->GetWidth(), input->GetHeight(), faceCount))
+	if (input->GetArraySize() != 6)
 	{
 		return;
 	}
-	if (frameContext.transientDescriptors == nullptr)
+	if (!EnsureReady() || !EnsureOutput(kIrradianceFaceSize, kIrradianceFaceSize, 6))
 	{
-		LOG_ERROR(LogCategory::Renderer, "Compute pass requires transient descriptors");
+		return;
+	}
+	if (frameContext.transientDescriptors == nullptr || frameContext.uploadBuffer == nullptr)
+	{
+		LOG_ERROR(LogCategory::Renderer, "Compute pass requires transient descriptors and an upload buffer");
 		return;
 	}
 
@@ -221,7 +235,7 @@ void ComputePass::Execute(
 				}
 				else
 				{
-					m_device->WriteShaderResourceView2DArray(input, cpuHandle);
+					m_device->WriteShaderResourceView(input, cpuHandle);
 				}
 			}
 			else if (unorderedAccess)
@@ -257,6 +271,32 @@ void ComputePass::Execute(
 		return;
 	}
 
+	IrradianceMapConstants constants{};
+	constexpr uint32_t kConstantBufferBytes = 256;
+	RHIUploadAllocation allocation = frameContext.uploadBuffer->Allocate(kConstantBufferBytes, kConstantBufferBytes);
+	if (allocation.cpuAddress == nullptr)
+	{
+		LOG_ERROR(LogCategory::Renderer, "Failed to allocate irradiance map constants");
+		return;
+	}
+	std::memset(allocation.cpuAddress, 0, kConstantBufferBytes);
+	std::memcpy(allocation.cpuAddress, &constants, sizeof(constants));
+
+	const uint32_t constantDescriptor = frameContext.transientDescriptors->Allocate();
+	if (constantDescriptor == UINT32_MAX)
+	{
+		LOG_ERROR(LogCategory::Renderer, "Failed to allocate an irradiance constant buffer view");
+		return;
+	}
+	m_device->WriteConstantBufferView(
+		frameContext.uploadBuffer,
+		allocation.offset,
+		kConstantBufferBytes,
+		frameContext.transientDescriptors->GetCpuHandle(constantDescriptor));
+	commandList->SetComputeRootDescriptorTable(
+		m_cbvRootParameter,
+		frameContext.transientDescriptors->GetGpuHandle(constantDescriptor).ptr);
+
 	commandList->Dispatch(
 		ThreadGroupCount(m_output->GetWidth(), kThreadGroupX),
 		ThreadGroupCount(m_output->GetHeight(), kThreadGroupY),
@@ -282,7 +322,7 @@ bool ComputePass::EnsureOutput(uint32_t width, uint32_t height, uint32_t arraySi
 	desc.CubeMap = arraySize == 6;
 	desc.Usage = ERHITextureUsage::UnorderedAccess;
 	desc.Format = ERHIFormat::R16G16B16A16_FLOAT;
-	desc.DebugName = "EnvironmentCubeCopy";
+	desc.DebugName = "IrradianceMap";
 
 	auto textureResult = m_device->CreateTexture(desc);
 	if (!textureResult)
@@ -314,7 +354,7 @@ bool ComputePass::EnsureReady()
 		return false;
 	}
 
-	const std::filesystem::path shaderPath = m_shaderRoot / "CubeCopyCS.hlsl";
+	const std::filesystem::path shaderPath = m_shaderRoot / "IrradianceMapCS.hlsl";
 	const ResolvedShaderAsset asset = ResolveShaderAssetPath(
 		shaderPath,
 		m_compiledShaderRoot,
@@ -376,9 +416,19 @@ bool ComputePass::EnsureReady()
 		return false;
 	}
 
+	const ShaderRootBindingSlot* constantBinding = nullptr;
+	for (const ShaderRootBindingSlot& slot : bindingSlotsResult.value)
+	{
+		if (slot.RootType == RHIRootParamType::CBV && slot.Register == 0 && slot.Space == 0)
+		{
+			constantBinding = &slot;
+			break;
+		}
+	}
 	DescriptorTableBinding srvBinding{};
 	DescriptorTableBinding uavBinding{};
-	if (!ReadDescriptorTableBinding(
+	if (constantBinding == nullptr
+		|| !ReadDescriptorTableBinding(
 			rootSignatureLayout,
 			bindingSlotsResult.value,
 			RHIRootParamType::SRV,
@@ -389,11 +439,12 @@ bool ComputePass::EnsureReady()
 			RHIRootParamType::UAV,
 			uavBinding))
 	{
-		LOG_ERROR(LogCategory::Renderer, "Compute shader is missing a texture or unordered access binding");
+		LOG_ERROR(LogCategory::Renderer, "Compute shader is missing a texture, unordered access, or constant binding");
 		m_failed = true;
 		return false;
 	}
 
+	m_cbvRootParameter = constantBinding->RootParameterIndex;
 	m_srvRootParameter = srvBinding.rootParameter;
 	m_srvTableCount = srvBinding.count;
 	m_srvTableOffset = srvBinding.offset;

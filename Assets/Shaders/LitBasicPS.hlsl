@@ -1,8 +1,6 @@
 #include "Include/FrameConstants.hlsli"
 #include "Include/BRDF.hlsli"
 
-float PI = 3.14159265358979323846;
-
 struct PSIn
 {
     float4 pos : SV_Position;
@@ -18,6 +16,7 @@ Texture2D<float> g_shadowMap : register(t1);
 Texture2D normalMap : register(t2);
 Texture2D roughnessMap : register(t4);
 Texture2D metallicMap : register(t5);
+TextureCube<float4> g_irradianceTexture : register(t6);
 SamplerState g_sampler : register(s0);
 
 float SampleShadow(float3 worldPos)
@@ -85,21 +84,33 @@ float4 LitBasicPS(PSIn input) : SV_Target
 
     float4 albedoSample = g_texture.Sample(g_sampler, input.uv);
     float3 albedo = albedoSample.rgb * tint.rgb;
-    float roughness = roughnessMap.Sample(g_sampler, input.uv).g;
+    //float roughness = roughnessMap.Sample(g_sampler, input.uv).g;
+    float roughness = 0.0;
     roughness = clamp(roughness, 0.04, 1.0);
-    float metallic = metallicMap.Sample(g_sampler, input.uv).b;
+    //float metallic = metallicMap.Sample(g_sampler, input.uv).b;
+    float metallic = 1.0;
     float shadow = SampleShadow(input.worldPos);
+    float3 irradiance = g_irradianceTexture.Sample(g_sampler, normal).rgb;
 
     float3 F0 = lerp(
         float3(0.04, 0.04, 0.04),
         albedo,
         metallic
     );  
+    // 直接光用Fresnel
     float3 Ks = FresnelSchlick(VdotH, F0);
-    float3 Kd = (float3(1.0,1.0,1.0) - Ks) * (1.0 - metallic);
-    float3 diffuse = Kd * (albedo / PI);
+    float3 Kd = (1.0 - Ks) * (1.0 - metallic);
+
+    // 環境光用Fresnel
+    float3 F_ibl = FresnelSchlick(NdotV, F0);
+    float3 Kd_ibl = (1.0 - F_ibl) * (1.0 - metallic);
+
+    // 直接光
+    float3 diffuse = Kd * albedo;
     float3 specular = BRDF(NdotL, NdotV, NdotH, VdotH, F0, roughness);
-    float3 ambient = ambientColor.rgb * ambientColor.a * albedo;
+
+    // 環境光
+    float3 ambient = Kd_ibl *albedo * irradiance / PI;
     
     float3 directLight =(diffuse + specular) * NdotL * shadow;
 

@@ -129,10 +129,9 @@ namespace
 } // namespace
 
 Result<void> RunDebugStartupTests(
-	[[maybe_unused]] const std::filesystem::path& compiledShaderRoot,
-	[[maybe_unused]] const std::filesystem::path& assetsRoot)
+	const std::filesystem::path& compiledShaderRoot,
+	const std::filesystem::path& assetsRoot)
 {
-#ifdef _DEBUG
 	if (auto result = RunRendererDebugTests(compiledShaderRoot, assetsRoot); !result)
 	{
 		return result;
@@ -222,7 +221,6 @@ Result<void> RunDebugStartupTests(
 	{
 		return result;
 	}
-#endif
 
 	return MakeOk();
 }

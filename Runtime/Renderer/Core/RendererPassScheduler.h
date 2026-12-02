@@ -19,5 +19,6 @@ public:
 		RenderResourceServices& resources,
 		RootSignatureCache& rootSignatureCache,
 		PipelineStateCache& pipelineStateCache,
-		RHITexture* shadowMap);
+		RHITexture* shadowMap,
+		RHITexture* irradianceMap);
 };

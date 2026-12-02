@@ -68,7 +68,10 @@ void FillTexture2DArrayShaderResourceViewDesc(
 	srvDesc.Texture2DArray.ResourceMinLODClamp = 0.0f;
 }
 
-void FillUnorderedAccessViewDesc(D3D12_UNORDERED_ACCESS_VIEW_DESC& uavDesc, const DX12Texture& texture)
+void FillUnorderedAccessViewDesc(
+	D3D12_UNORDERED_ACCESS_VIEW_DESC& uavDesc,
+	const DX12Texture& texture,
+	uint32_t mipSlice)
 {
 	uavDesc = {};
 	uavDesc.Format = ToDxgiFormat(texture.GetShaderResourceViewFormat());
@@ -76,7 +79,7 @@ void FillUnorderedAccessViewDesc(D3D12_UNORDERED_ACCESS_VIEW_DESC& uavDesc, cons
 	if (arraySize > 1 || texture.IsCubeMap())
 	{
 		uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
-		uavDesc.Texture2DArray.MipSlice = 0;
+		uavDesc.Texture2DArray.MipSlice = mipSlice;
 		uavDesc.Texture2DArray.FirstArraySlice = 0;
 		uavDesc.Texture2DArray.ArraySize = arraySize;
 		uavDesc.Texture2DArray.PlaneSlice = 0;
@@ -84,7 +87,7 @@ void FillUnorderedAccessViewDesc(D3D12_UNORDERED_ACCESS_VIEW_DESC& uavDesc, cons
 	}
 
 	uavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-	uavDesc.Texture2D.MipSlice = 0;
+	uavDesc.Texture2D.MipSlice = mipSlice;
 	uavDesc.Texture2D.PlaneSlice = 0;
 }
 } // namespace
@@ -324,7 +327,7 @@ Result<CbvSrvUavHandle> DX12Device::CreateUnorderedAccessView(
 	const GpuDescHandle gpuHandle = dxAllocator->GetGpuHandle(index);
 
 	D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
-	FillUnorderedAccessViewDesc(uavDesc, *dxTexture);
+	FillUnorderedAccessViewDesc(uavDesc, *dxTexture, 0);
 
 	ID3D12Device* device = GetImpl()->device.Get();
 	device->CreateUnorderedAccessView(
@@ -382,7 +385,10 @@ void DX12Device::WriteShaderResourceView2DArray(RHITexture* texture, CpuDescHand
 		{ destCpuHandle.ptr });
 }
 
-void DX12Device::WriteUnorderedAccessView(RHITexture* texture, CpuDescHandle destCpuHandle)
+void DX12Device::WriteUnorderedAccessView(
+	RHITexture* texture,
+	CpuDescHandle destCpuHandle,
+	uint32_t mipSlice)
 {
 	if (texture == nullptr || destCpuHandle.ptr == 0)
 	{
@@ -397,7 +403,7 @@ void DX12Device::WriteUnorderedAccessView(RHITexture* texture, CpuDescHandle des
 	}
 
 	D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
-	FillUnorderedAccessViewDesc(uavDesc, *dxTexture);
+	FillUnorderedAccessViewDesc(uavDesc, *dxTexture, mipSlice);
 
 	GetImpl()->device->CreateUnorderedAccessView(
 		resource->resource.Get(),
@@ -421,6 +427,24 @@ void DX12Device::WriteNullShaderResourceView(CpuDescHandle destCpuHandle)
 	srvDesc.Texture2D.MipLevels = 1;
 	srvDesc.Texture2D.PlaneSlice = 0;
 	srvDesc.Texture2D.ResourceMinLODClamp = 0.0f;
+
+	GetImpl()->device->CreateShaderResourceView(nullptr, &srvDesc, { destCpuHandle.ptr });
+}
+
+void DX12Device::WriteNullCubeShaderResourceView(CpuDescHandle destCpuHandle)
+{
+	if (destCpuHandle.ptr == 0)
+	{
+		return;
+	}
+
+	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
+	srvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+	srvDesc.TextureCube.MostDetailedMip = 0;
+	srvDesc.TextureCube.MipLevels = 1;
+	srvDesc.TextureCube.ResourceMinLODClamp = 0.0f;
 
 	GetImpl()->device->CreateShaderResourceView(nullptr, &srvDesc, { destCpuHandle.ptr });
 }

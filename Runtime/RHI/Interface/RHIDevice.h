@@ -79,8 +79,12 @@ public:
 
 	virtual void WriteShaderResourceView(RHITexture* texture, CpuDescHandle destCpuHandle) = 0;
 	virtual void WriteShaderResourceView2DArray(RHITexture* texture, CpuDescHandle destCpuHandle) = 0;
-	virtual void WriteUnorderedAccessView(RHITexture* texture, CpuDescHandle destCpuHandle) = 0;
+	virtual void WriteUnorderedAccessView(
+		RHITexture* texture,
+		CpuDescHandle destCpuHandle,
+		uint32_t mipSlice = 0) = 0;
 	virtual void WriteNullShaderResourceView(CpuDescHandle destCpuHandle) = 0;
+	virtual void WriteNullCubeShaderResourceView(CpuDescHandle destCpuHandle) = 0;
 	virtual void WriteNullUnorderedAccessView(CpuDescHandle destCpuHandle) = 0;
 	virtual void WriteRenderTargetView(RHITexture* texture, RtvHandle dest) = 0;
 	virtual void WriteDepthStencilView(RHITexture* texture, DsvHandle dest) = 0;

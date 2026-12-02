@@ -25,5 +25,6 @@ public:
 		MaterialSystemServices& materialServices,
 		RootSignatureCache& rootSignatureCache,
 		PipelineStateCache& pipelineStateCache,
-		RHITexture* shadowMap);
+		RHITexture* shadowMap,
+		RHITexture* irradianceMap);
 };

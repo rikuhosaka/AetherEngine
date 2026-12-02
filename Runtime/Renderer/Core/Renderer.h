@@ -4,6 +4,7 @@
 #include "Runtime/Renderer/Core/RendererConfig.h"
 #include "Runtime/Renderer/Resource/FrameContext.h"
 #include "Runtime/Renderer/Pass/ComputePass.h"
+#include "Runtime/Renderer/Pass/PrefilterPass.h"
 #include "Runtime/Renderer/Pass/SceneDepthDebugPass.h"
 #include "Runtime/Renderer/Pass/ShadowDepthPass.h"
 #include "Runtime/Renderer/Pass/SkyboxPass.h"
@@ -44,6 +45,7 @@ public:
 	void EndFrame();
 
 	[[nodiscard]] RHITexture* GetComputeOutput() const noexcept { return m_compute.GetOutput(); }
+	[[nodiscard]] RHITexture* GetPrefilterOutput() const noexcept { return m_prefilter.GetOutput(); }
 
 	[[nodiscard]] bool IsSceneBuilt() const noexcept { return m_sceneBuilt; }
 
@@ -68,8 +70,10 @@ private:
 	SceneDepthDebugPass m_sceneDepthDebug{};
 	ShadowDepthPass m_shadowDepth{};
 	ComputePass m_compute{};
+	PrefilterPass m_prefilter{};
 	SkyboxPass m_skybox{};
 	TextureHandle m_environmentCube{};
+	TextureHandle m_prefilterSource{};
 	uint32_t m_frameIndex = 0;
 	bool m_sceneBuilt = false;
 	bool m_visualizeSceneDepth = false;

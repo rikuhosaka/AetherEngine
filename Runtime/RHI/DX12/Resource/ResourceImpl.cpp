@@ -57,6 +57,7 @@ void ResourceImpl::TransitionResource(ERHIResourceState newState, const RHIComma
 	barrier.Transition.pResource = static_cast<ResourceImpl*>(this)->resource.Get();
 	barrier.Transition.StateBefore = ConvertToD3D12ResourceState(m_currentState);
 	barrier.Transition.StateAfter = ConvertToD3D12ResourceState(newState);
+	barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
 
 	commandList->ResourceBarrier(1, &barrier);
 	m_currentState = newState;

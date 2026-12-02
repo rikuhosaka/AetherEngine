@@ -51,6 +51,7 @@ private:
 	std::unique_ptr<RHITexture> m_output{};
 	RHIRootSignature* m_rootSignature = nullptr;
 	RHIPipelineState* m_pipelineState = nullptr;
+	uint32_t m_cbvRootParameter = 0;
 	uint32_t m_srvRootParameter = 0;
 	uint32_t m_srvTableCount = 0;
 	uint32_t m_srvTableOffset = 0;

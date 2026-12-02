@@ -19,7 +19,8 @@ public:
 		const Material& material,
 		const MaterialInstance& instance,
 		TextureSystemServices& textureServices,
-		RHITexture* shadowMap) const;
+		RHITexture* shadowMap,
+		RHITexture* irradianceMap) const;
 
 private:
 	RHIDevice* m_device = nullptr;

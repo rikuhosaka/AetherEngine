@@ -13,38 +13,56 @@
 
 namespace
 {
-#ifdef _DEBUG
-[[nodiscard]] bool CommandLineHasFlag(const wchar_t* flag)
+enum class StartupTestsChoice
+{
+	Default,
+	Run,
+	Skip,
+};
+
+// Later flags win, so "-skip-tests -run-tests" runs and the reverse skips.
+[[nodiscard]] StartupTestsChoice ResolveStartupTestsChoice()
 {
 	int argc = 0;
 	wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 	if (argv == nullptr)
 	{
-		return false;
+		return StartupTestsChoice::Default;
 	}
 
-	bool found = false;
+	StartupTestsChoice choice = StartupTestsChoice::Default;
 	for (int index = 1; index < argc; ++index)
 	{
-		if (std::wstring_view(argv[index]) == flag)
+		const std::wstring_view argument(argv[index]);
+		if (argument == L"-run-tests")
 		{
-			found = true;
-			break;
+			choice = StartupTestsChoice::Run;
+		}
+		else if (argument == L"-skip-tests")
+		{
+			choice = StartupTestsChoice::Skip;
 		}
 	}
 
 	LocalFree(argv);
-	return found;
+	return choice;
 }
-#endif
 
-[[nodiscard]] bool ShouldRunStartupTests()
+[[nodiscard]] bool ShouldRunStartupTests(StartupTestsChoice choice)
 {
+	switch (choice)
+	{
+	case StartupTestsChoice::Run:
+		return true;
+	case StartupTestsChoice::Skip:
+		return false;
+	default:
 #ifdef _DEBUG
-	return !CommandLineHasFlag(L"-skip-tests");
+		return true;
 #else
-	return false;
+		return false;
 #endif
+	}
 }
 }
 
@@ -58,8 +76,14 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lpC
 		return -1;
 	}
 
-	if (ShouldRunStartupTests())
+	const StartupTestsChoice startupTests = StartupTestsChoice::Skip;
+	if (ShouldRunStartupTests(startupTests))
 	{
+		if (startupTests == StartupTestsChoice::Run)
+		{
+			LOG_INFO(LogCategory::Core, "Startup tests enabled (-run-tests)");
+		}
+
 		if (auto testResult = RunDebugStartupTests(ResolveCompiledShaderRoot(), ResolveAssetsDirectory()); !testResult)
 		{
 			LogResult(testResult, LogCategory::Core);
@@ -67,12 +91,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lpC
 			return -1;
 		}
 	}
-#ifdef _DEBUG
-	else
+	else if (startupTests == StartupTestsChoice::Skip)
 	{
 		LOG_INFO(LogCategory::Core, "Startup tests skipped (-skip-tests)");
 	}
-#endif
 
 	EngineLoopConfig config{};
 	config.hInstance = hInstance;
