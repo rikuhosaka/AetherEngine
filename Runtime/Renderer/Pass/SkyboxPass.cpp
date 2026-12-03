@@ -378,6 +378,8 @@ bool SkyboxPass::EnsureReady()
 	pipelineLayout.pixelShader = m_pixelShader.get();
 	pipelineLayout.inputLayout = InputLayoutType::None;
 	pipelineLayout.depth = DepthStencilState::DepthNone;
+	pipelineLayout.numRT = 1;
+	pipelineLayout.rtvFormats[0] = RTV_FORMAT::R16G16B16A16_FLOAT;
 	pipelineLayout.dsvFormat = DSV_FORMAT::D32_FLOAT;
 	pipelineLayout.raster = RasterizerState::NoCull;
 	pipelineLayout.rootSignature = rootSignatureLayout;

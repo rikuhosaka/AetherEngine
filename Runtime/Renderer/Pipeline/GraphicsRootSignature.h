@@ -26,7 +26,7 @@ inline void AppendStandardRootParameters(RHIRootSignatureLayout& layout)
 	addTable(RHIRootParamType::CBV, 0, 1);
 	addTable(RHIRootParamType::CBV, 1, 1);
 	addTable(RHIRootParamType::CBV, 2, 1);
-	addTable(RHIRootParamType::SRV, 0, 8);
+	addTable(RHIRootParamType::SRV, 0, 16);
 	addTable(RHIRootParamType::UAV, 0, 8);
 
 	RHIRootStaticSampler sampler{};
@@ -38,6 +38,16 @@ inline void AppendStandardRootParameters(RHIRootSignatureLayout& layout)
 	sampler.addressW = RHIAddressMode::Wrap;
 	sampler.visibility = RHIShaderVisibility::All;
 	layout.staticSamplers.push_back(sampler);
+
+	RHIRootStaticSampler lutSampler{};
+	lutSampler.shaderRegister = 1;
+	lutSampler.space = 0;
+	lutSampler.filter = RHIFilterMode::Linear;
+	lutSampler.addressU = RHIAddressMode::Clamp;
+	lutSampler.addressV = RHIAddressMode::Clamp;
+	lutSampler.addressW = RHIAddressMode::Clamp;
+	lutSampler.visibility = RHIShaderVisibility::All;
+	layout.staticSamplers.push_back(lutSampler);
 }
 
 // Graphics PSO 用。入力レイアウトを使うため AllowInputAssembler が付く。

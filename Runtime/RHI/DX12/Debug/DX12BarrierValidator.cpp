@@ -150,7 +150,8 @@ bool IsSuspiciousRenderTargetTransition(ERHIResourceState currentState, ERHIReso
 	return newState == ERHIResourceState::RenderTarget
 		&& currentState != ERHIResourceState::Present
 		&& currentState != ERHIResourceState::Common
-		&& currentState != ERHIResourceState::CopyDest;
+		&& currentState != ERHIResourceState::CopyDest
+		&& currentState != ERHIResourceState::PixelShaderResource;
 }
 
 } // namespace

@@ -57,6 +57,14 @@ Result<void> Renderer::Initialize(
 
 	m_shaderRoot = config.shaderRoot;
 	m_visualizeSceneDepth = config.visualizeSceneDepth;
+	m_toneMapping.Configure(
+		device,
+		m_shaderServices.get(),
+		m_rootSignatureCache.get(),
+		m_pipelineStateCache.get(),
+		config.shaderRoot,
+		config.compiledShaderRoot,
+		config.shaderSourcePolicy);
 	m_sceneDepthDebug.Configure(
 		device,
 		m_shaderServices.get(),
@@ -74,6 +82,14 @@ Result<void> Renderer::Initialize(
 		config.compiledShaderRoot,
 		config.shaderSourcePolicy);
 	m_prefilter.Configure(
+		device,
+		m_shaderServices.get(),
+		m_rootSignatureCache.get(),
+		m_pipelineStateCache.get(),
+		config.shaderRoot,
+		config.compiledShaderRoot,
+		config.shaderSourcePolicy);
+	m_brdfLut.Configure(
 		device,
 		m_shaderServices.get(),
 		m_rootSignatureCache.get(),
@@ -166,6 +182,8 @@ void Renderer::Render(RHICommandList* commandList)
 		return;
 	}
 
+	m_brdfLut.Execute(*m_frameContext, commandList);
+
 	if (m_environmentCube.IsValid())
 	{
 		Texture* environment = m_resourceServices->GetTextureServices().GetTexture(m_environmentCube);
@@ -199,7 +217,9 @@ void Renderer::Render(RHICommandList* commandList)
 		*m_rootSignatureCache,
 		*m_pipelineStateCache,
 		m_shadowDepth.GetTexture(),
-		m_compute.GetOutput());
+		m_compute.GetOutput(),
+		m_brdfLut.GetOutput(),
+		m_prefilter.GetOutput());
 }
 
 void Renderer::DispatchCompute(RHICommandList* commandList, RHITexture* input)
@@ -210,6 +230,16 @@ void Renderer::DispatchCompute(RHICommandList* commandList, RHITexture* input)
 	}
 
 	m_compute.Execute(*m_frameContext, commandList, input);
+}
+
+void Renderer::DrawToneMapping(RHICommandList* commandList)
+{
+	if (m_frameContext == nullptr || commandList == nullptr)
+	{
+		return;
+	}
+
+	m_toneMapping.Execute(*m_frameContext, commandList);
 }
 
 void Renderer::DrawSceneDepthDebug(RHICommandList* commandList)

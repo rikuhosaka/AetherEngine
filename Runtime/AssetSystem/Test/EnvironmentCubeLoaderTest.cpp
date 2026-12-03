@@ -162,7 +162,7 @@ Result<void> RunEnvironmentCubeLoaderTests(const std::filesystem::path& assetsRo
 			"Missing environment map should fail");
 	}
 
-	const std::filesystem::path orchardPath = assetsRoot / "Textures/citrus_orchard_road_puresky_4k.hdr";
+	const std::filesystem::path orchardPath = assetsRoot / "Textures/dikhololo_night_4k.hdr";
 	std::error_code orchardError{};
 	if (std::filesystem::exists(orchardPath, orchardError) && !orchardError)
 	{
@@ -176,7 +176,7 @@ Result<void> RunEnvironmentCubeLoaderTests(const std::filesystem::path& assetsRo
 			return FailRuntime(
 				LogCategory::Asset,
 				ErrorCode::InvalidArgument,
-				"Failed to project citrus_orchard_road_puresky_4k.hdr");
+				"Failed to project dikhololo_night_4k.hdr");
 		}
 	}
 

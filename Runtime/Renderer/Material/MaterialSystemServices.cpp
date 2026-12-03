@@ -292,6 +292,8 @@ Result<MaterialHandle> MaterialSystemServices::CreateMaterial(const MaterialCrea
 	pipelineLayout.inputLayout = desc.inputLayout;
 	pipelineLayout.blend = desc.blend;
 	pipelineLayout.depth = desc.depth;
+	pipelineLayout.numRT = 1;
+	pipelineLayout.rtvFormats[0] = RTV_FORMAT::R16G16B16A16_FLOAT;
 	pipelineLayout.rootSignature = rootSignatureLayout;
 	pipelineLayout.topology = PrimitiveTopology::TriangleList;
 

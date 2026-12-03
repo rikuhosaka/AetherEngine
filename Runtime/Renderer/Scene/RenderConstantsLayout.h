@@ -11,6 +11,8 @@ constexpr uint32_t ObjectConstants = 1;
 constexpr uint32_t MaterialConstants = 2;
 constexpr uint32_t ShadowMap = 1;
 constexpr uint32_t IrradianceMap = 6;
+constexpr uint32_t BrdfLut = 7;
+constexpr uint32_t PrefilterMap = 8;
 } // namespace RenderRegisters
 
 [[nodiscard]] bool MaterialUsesPassConstantBuffers(const Material& material);

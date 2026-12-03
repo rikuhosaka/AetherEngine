@@ -73,6 +73,8 @@ bool BindShaderResourceTable(
 	TextureSystemServices& textureServices,
 	RHITexture* shadowMap,
 	RHITexture* irradianceMap,
+	RHITexture* brdfLut,
+	RHITexture* prefilterMap,
 	uint32_t rootParameterIndex,
 	size_t& textureIndex)
 {
@@ -182,6 +184,32 @@ bool BindShaderResourceTable(
 				continue;
 			}
 
+			if (elementSlot->Register == RenderRegisters::PrefilterMap)
+			{
+				if (prefilterMap == nullptr)
+				{
+					device->WriteNullCubeShaderResourceView(cpuHandle);
+				}
+				else
+				{
+					device->WriteShaderResourceView(prefilterMap, cpuHandle);
+				}
+				continue;
+			}
+
+			if (elementSlot->Register == RenderRegisters::BrdfLut)
+			{
+				if (brdfLut == nullptr)
+				{
+					device->WriteNullShaderResourceView(cpuHandle);
+				}
+				else
+				{
+					device->WriteShaderResourceView(brdfLut, cpuHandle);
+				}
+				continue;
+			}
+
 			if (shadowMap == nullptr)
 			{
 				LOG_ERROR(LogCategory::Renderer, "Material requires a shadow map that was not provided");
@@ -227,7 +255,9 @@ bool MaterialBindCache::Bind(
 	const MaterialInstance& instance,
 	TextureSystemServices& textureServices,
 	RHITexture* shadowMap,
-	RHITexture* irradianceMap) const
+	RHITexture* irradianceMap,
+	RHITexture* brdfLut,
+	RHITexture* prefilterMap) const
 {
 	if (m_device == nullptr || commandList == nullptr || frameContext.transientDescriptors == nullptr)
 	{
@@ -308,6 +338,8 @@ bool MaterialBindCache::Bind(
 				textureServices,
 				shadowMap,
 				irradianceMap,
+				brdfLut,
+				prefilterMap,
 				slot.RootParameterIndex,
 				textureIndex))
 			{

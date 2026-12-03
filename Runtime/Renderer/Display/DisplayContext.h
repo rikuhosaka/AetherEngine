@@ -31,6 +31,7 @@ public:
 	void BeginFrame(FrameContext& frameContext);
 	void BeginMainRenderPass(FrameContext& frameContext, RHICommandList* commandList);
 	void PrepareSceneDepthForRead(FrameContext& frameContext, RHICommandList* commandList);
+	void BeginBackBufferPass(FrameContext& frameContext, RHICommandList* commandList);
 	void EndMainRenderPass(FrameContext& frameContext, RHICommandList* commandList);
 	void Present(uint32_t syncInterval = 1, uint32_t flags = 0);
 
@@ -42,6 +43,7 @@ private:
 
 	Result<void> CreateDepthResources();
 	Result<void> CreateBackBufferViews();
+	Result<void> CreateSceneColor();
 	void DestroyRenderTargets();
 
 	DisplayConfig m_config{};
@@ -52,6 +54,8 @@ private:
 	std::unique_ptr<RHIDSVAllocator> m_dsvAllocator{};
 
 	std::vector<RtvHandle> m_backBufferRtvs{};
+	std::unique_ptr<RHITexture> m_sceneColor{};
+	RtvHandle m_sceneColorRtv{};
 	std::unique_ptr<RHITexture> m_depthTexture{};
 	DsvHandle m_depthDsv{};
 };

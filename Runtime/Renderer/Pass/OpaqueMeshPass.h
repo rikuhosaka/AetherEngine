@@ -26,5 +26,7 @@ public:
 		RootSignatureCache& rootSignatureCache,
 		PipelineStateCache& pipelineStateCache,
 		RHITexture* shadowMap,
-		RHITexture* irradianceMap);
+		RHITexture* irradianceMap,
+		RHITexture* brdfLut,
+		RHITexture* prefilterMap);
 };

@@ -19,8 +19,10 @@ struct FrameContext
 	RHITransientDescriptorAllocator* transientDescriptors = nullptr;
 
 	RtvHandle backBufferRtv{};
+	RtvHandle sceneColorRtv{};
 	DsvHandle depthDsv{};
 	RHITexture* backBuffer = nullptr;
+	RHITexture* sceneColor = nullptr;
 	RHITexture* depthTexture = nullptr;
 
 	uint32_t backBufferIndex = 0;

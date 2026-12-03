@@ -452,7 +452,7 @@ Result<void> BuildSceneGpuUpload(
 		sources.upload.models.push_back(std::move(model));
 	}
 
-	const std::filesystem::path environmentRelativePath = "Textures/citrus_orchard_road_puresky_4k.hdr";
+	const std::filesystem::path environmentRelativePath = "Textures/dikhololo_night_4k.hdr";
 	const std::filesystem::path environmentPath = assetsRoot / environmentRelativePath;
 	std::error_code environmentError{};
 	if (std::filesystem::exists(environmentPath, environmentError) && !environmentError)

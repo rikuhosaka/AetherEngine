@@ -3,11 +3,13 @@
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/Renderer/Core/RendererConfig.h"
 #include "Runtime/Renderer/Resource/FrameContext.h"
+#include "Runtime/Renderer/Pass/BrdfLutPass.h"
 #include "Runtime/Renderer/Pass/ComputePass.h"
 #include "Runtime/Renderer/Pass/PrefilterPass.h"
 #include "Runtime/Renderer/Pass/SceneDepthDebugPass.h"
 #include "Runtime/Renderer/Pass/ShadowDepthPass.h"
 #include "Runtime/Renderer/Pass/SkyboxPass.h"
+#include "Runtime/Renderer/Pass/ToneMappingPass.h"
 #include "Runtime/Renderer/Texture/TextureTypes.h"
 #include "Runtime/Renderer/Scene/RenderScene.h"
 
@@ -40,12 +42,14 @@ public:
 	void BuildScene(RHICommandList* commandList, const RenderFrame& frame);
 	void RenderShadow(RHICommandList* commandList);
 	void Render(RHICommandList* commandList);
+	void DrawToneMapping(RHICommandList* commandList);
 	void DrawSceneDepthDebug(RHICommandList* commandList);
 	void DispatchCompute(RHICommandList* commandList, RHITexture* input);
 	void EndFrame();
 
 	[[nodiscard]] RHITexture* GetComputeOutput() const noexcept { return m_compute.GetOutput(); }
 	[[nodiscard]] RHITexture* GetPrefilterOutput() const noexcept { return m_prefilter.GetOutput(); }
+	[[nodiscard]] RHITexture* GetBrdfLut() const noexcept { return m_brdfLut.GetOutput(); }
 
 	[[nodiscard]] bool IsSceneBuilt() const noexcept { return m_sceneBuilt; }
 
@@ -68,9 +72,11 @@ private:
 
 	std::filesystem::path m_shaderRoot{};
 	SceneDepthDebugPass m_sceneDepthDebug{};
+	ToneMappingPass m_toneMapping{};
 	ShadowDepthPass m_shadowDepth{};
 	ComputePass m_compute{};
 	PrefilterPass m_prefilter{};
+	BrdfLutPass m_brdfLut{};
 	SkyboxPass m_skybox{};
 	TextureHandle m_environmentCube{};
 	TextureHandle m_prefilterSource{};

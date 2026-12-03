@@ -153,8 +153,24 @@ DX12PipelineState::DX12PipelineState(const RHIPipelineDesc& pipelineDesc, const 
 	}
 	else
 	{
-		gpipeline.NumRenderTargets = 1;
-		gpipeline.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+		const uint8_t renderTargetCount = pipelineDesc.numRT > 8 ? 8 : pipelineDesc.numRT;
+		gpipeline.NumRenderTargets = renderTargetCount;
+		for (uint8_t targetIndex = 0; targetIndex < renderTargetCount; ++targetIndex)
+		{
+			switch (pipelineDesc.rtvFormats[targetIndex])
+			{
+			case RTV_FORMAT::R16G16B16A16_FLOAT:
+				gpipeline.RTVFormats[targetIndex] = DXGI_FORMAT_R16G16B16A16_FLOAT;
+				break;
+			case RTV_FORMAT::R32G32B32A32_FLOAT:
+				gpipeline.RTVFormats[targetIndex] = DXGI_FORMAT_R32G32B32A32_FLOAT;
+				break;
+			case RTV_FORMAT::R8G8B8A8_UNORM:
+			default:
+				gpipeline.RTVFormats[targetIndex] = DXGI_FORMAT_R8G8B8A8_UNORM;
+				break;
+			}
+		}
 	}
 	switch (pipelineDesc.dsvFormat)
 	{

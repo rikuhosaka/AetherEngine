@@ -13,6 +13,11 @@
 
 #include <cassert>
 
+namespace
+{
+constexpr uint32_t kSceneColorTargetCount = 1;
+}
+
 DisplayContext::~DisplayContext() = default;
 
 Result<std::unique_ptr<DisplayContext>> DisplayContext::Create(
@@ -56,7 +61,7 @@ Result<std::unique_ptr<DisplayContext>> DisplayContext::Create(
 			"Swap chain returned zero back buffers");
 	}
 
-	auto rtvAllocatorResult = device->CreateRTVAllocator(bufferCount);
+	auto rtvAllocatorResult = device->CreateRTVAllocator(bufferCount + kSceneColorTargetCount);
 	if (!rtvAllocatorResult)
 	{
 		return MakeFail<std::unique_ptr<DisplayContext>>(
@@ -88,6 +93,13 @@ Result<std::unique_ptr<DisplayContext>> DisplayContext::Create(
 			backBufferResult.error.message);
 	}
 
+	if (auto sceneColorResult = display->CreateSceneColor(); !sceneColorResult)
+	{
+		return MakeFail<std::unique_ptr<DisplayContext>>(
+			sceneColorResult.error.code,
+			sceneColorResult.error.message);
+	}
+
 	return MakeOk(std::move(display));
 }
 
@@ -116,7 +128,7 @@ Result<void> DisplayContext::Resize(uint32_t width, uint32_t height)
 	}
 
 	const uint32_t bufferCount = m_swapChain->GetBufferCount();
-	auto rtvAllocatorResult = m_device->CreateRTVAllocator(bufferCount);
+	auto rtvAllocatorResult = m_device->CreateRTVAllocator(bufferCount + kSceneColorTargetCount);
 	if (!rtvAllocatorResult)
 	{
 		return MakeFail(rtvAllocatorResult.error.code, rtvAllocatorResult.error.message);
@@ -135,7 +147,12 @@ Result<void> DisplayContext::Resize(uint32_t width, uint32_t height)
 		return depthResult;
 	}
 
-	return CreateBackBufferViews();
+	if (auto backBufferResult = CreateBackBufferViews(); !backBufferResult)
+	{
+		return backBufferResult;
+	}
+
+	return CreateSceneColor();
 }
 
 void DisplayContext::BeginFrame(FrameContext& frameContext)
@@ -146,6 +163,8 @@ void DisplayContext::BeginFrame(FrameContext& frameContext)
 	frameContext.backBufferIndex = backBufferIndex;
 	frameContext.backBuffer = m_swapChain->GetBackBuffer(backBufferIndex);
 	frameContext.backBufferRtv = m_backBufferRtvs[backBufferIndex];
+	frameContext.sceneColor = m_sceneColor.get();
+	frameContext.sceneColorRtv = m_sceneColorRtv;
 	frameContext.depthDsv = m_depthDsv;
 	frameContext.depthTexture = m_depthTexture.get();
 	frameContext.renderWidth = m_config.width;
@@ -155,17 +174,17 @@ void DisplayContext::BeginFrame(FrameContext& frameContext)
 void DisplayContext::BeginMainRenderPass(FrameContext& frameContext, RHICommandList* commandList)
 {
 	assert(commandList != nullptr);
-	assert(frameContext.backBuffer != nullptr);
+	assert(frameContext.sceneColor != nullptr);
 	assert(frameContext.depthTexture != nullptr);
-	assert(frameContext.backBufferRtv.cpu.ptr != 0);
+	assert(frameContext.sceneColorRtv.cpu.ptr != 0);
 	assert(frameContext.depthDsv.cpu.ptr != 0);
 
 	commandList->BeginDebugEvent("MainRenderPass");
-	frameContext.backBuffer->TransitionResource(ERHIResourceState::RenderTarget, commandList);
+	frameContext.sceneColor->TransitionResource(ERHIResourceState::RenderTarget, commandList);
 	frameContext.depthTexture->TransitionResource(ERHIResourceState::DepthWrite, commandList);
 
-	commandList->OMSetRenderTargets(1, frameContext.backBufferRtv, true, frameContext.depthDsv);
-	commandList->ClearRenderTargetView(frameContext.backBufferRtv, m_config.clearColor);
+	commandList->OMSetRenderTargets(1, frameContext.sceneColorRtv, true, frameContext.depthDsv);
+	commandList->ClearRenderTargetView(frameContext.sceneColorRtv, m_config.clearColor);
 	commandList->ClearDepthStencilView(frameContext.depthDsv, m_config.clearDepth, m_config.clearStencil);
 
 	commandList->RSSetViewports(
@@ -184,12 +203,37 @@ void DisplayContext::PrepareSceneDepthForRead(FrameContext& frameContext, RHICom
 {
 	assert(commandList != nullptr);
 	assert(frameContext.depthTexture != nullptr);
-	assert(frameContext.backBufferRtv.cpu.ptr != 0);
-
-	frameContext.depthTexture->TransitionResource(ERHIResourceState::PixelShaderResource, commandList);
+	assert(frameContext.sceneColorRtv.cpu.ptr != 0);
 
 	DsvHandle unboundDepth{};
+	commandList->OMSetRenderTargets(1, frameContext.sceneColorRtv, true, unboundDepth);
+	frameContext.depthTexture->TransitionResource(ERHIResourceState::PixelShaderResource, commandList);
+}
+
+void DisplayContext::BeginBackBufferPass(FrameContext& frameContext, RHICommandList* commandList)
+{
+	assert(commandList != nullptr);
+	assert(frameContext.sceneColor != nullptr);
+	assert(frameContext.backBuffer != nullptr);
+	assert(frameContext.backBufferRtv.cpu.ptr != 0);
+
+	RtvHandle unboundColor{};
+	DsvHandle unboundDepth{};
+	commandList->OMSetRenderTargets(0, unboundColor, false, unboundDepth);
+	frameContext.sceneColor->TransitionResource(ERHIResourceState::PixelShaderResource, commandList);
+	frameContext.backBuffer->TransitionResource(ERHIResourceState::RenderTarget, commandList);
+
 	commandList->OMSetRenderTargets(1, frameContext.backBufferRtv, true, unboundDepth);
+	commandList->RSSetViewports(
+		0.0f,
+		0.0f,
+		static_cast<float>(frameContext.renderWidth),
+		static_cast<float>(frameContext.renderHeight));
+	commandList->RSSetScissorRects(
+		0,
+		0,
+		static_cast<int>(frameContext.renderWidth),
+		static_cast<int>(frameContext.renderHeight));
 }
 
 void DisplayContext::EndMainRenderPass(FrameContext& frameContext, RHICommandList* commandList)
@@ -256,9 +300,38 @@ Result<void> DisplayContext::CreateBackBufferViews()
 	return MakeOk();
 }
 
+Result<void> DisplayContext::CreateSceneColor()
+{
+	if (m_device == nullptr || m_rtvAllocator == nullptr)
+	{
+		return FailInternal(LogCategory::Core, ErrorCode::InvalidArgument,
+			"DisplayContext scene color dependencies are null");
+	}
+
+	RHITextureDesc colorDesc{};
+	colorDesc.Width = m_config.width;
+	colorDesc.Height = m_config.height;
+	colorDesc.Usage = ERHITextureUsage::RenderTarget;
+	colorDesc.Format = ERHIFormat::R16G16B16A16_FLOAT;
+	colorDesc.DebugName = "SceneColor";
+
+	auto colorResult = m_device->CreateTexture(colorDesc);
+	if (!colorResult)
+	{
+		return MakeFail(colorResult.error.code, colorResult.error.message);
+	}
+
+	m_sceneColor = std::move(colorResult.value);
+	m_sceneColorRtv = m_rtvAllocator->Allocate();
+	m_device->WriteRenderTargetView(m_sceneColor.get(), m_sceneColorRtv);
+	return MakeOk();
+}
+
 void DisplayContext::DestroyRenderTargets()
 {
 	m_backBufferRtvs.clear();
+	m_sceneColor.reset();
+	m_sceneColorRtv = {};
 	m_depthTexture.reset();
 	m_depthDsv = {};
 }

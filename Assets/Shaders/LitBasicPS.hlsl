@@ -17,7 +17,10 @@ Texture2D normalMap : register(t2);
 Texture2D roughnessMap : register(t4);
 Texture2D metallicMap : register(t5);
 TextureCube<float4> g_irradianceTexture : register(t6);
+Texture2D<float2> g_brdfLut : register(t7);
+TextureCube<float4> g_prefilterTexture : register(t8);
 SamplerState g_sampler : register(s0);
+SamplerState g_brdfSampler : register(s1);
 
 float SampleShadow(float3 worldPos)
 {
@@ -84,11 +87,9 @@ float4 LitBasicPS(PSIn input) : SV_Target
 
     float4 albedoSample = g_texture.Sample(g_sampler, input.uv);
     float3 albedo = albedoSample.rgb * tint.rgb;
-    //float roughness = roughnessMap.Sample(g_sampler, input.uv).g;
-    float roughness = 0.0;
+    float roughness = roughnessMap.Sample(g_sampler, input.uv).g;
     roughness = clamp(roughness, 0.04, 1.0);
-    //float metallic = metallicMap.Sample(g_sampler, input.uv).b;
-    float metallic = 1.0;
+    float metallic = metallicMap.Sample(g_sampler, input.uv).b;
     float shadow = SampleShadow(input.worldPos);
     float3 irradiance = g_irradianceTexture.Sample(g_sampler, normal).rgb;
 
@@ -106,11 +107,18 @@ float4 LitBasicPS(PSIn input) : SV_Target
     float3 Kd_ibl = (1.0 - F_ibl) * (1.0 - metallic);
 
     // 直接光
-    float3 diffuse = Kd * albedo;
+    float3 diffuse = Kd * albedo / PI;
     float3 specular = BRDF(NdotL, NdotV, NdotH, VdotH, F0, roughness);
 
     // 環境光
-    float3 ambient = Kd_ibl *albedo * irradiance / PI;
+    uint prefilterWidth, prefilterHeight, prefilterMips;
+    g_prefilterTexture.GetDimensions(0, prefilterWidth, prefilterHeight, prefilterMips);
+    float prefilterLod = prefilterMips > 1 ? roughness * float(prefilterMips - 1) : 0.0;
+    float3 reflection = reflect(-viewDirection, normal);
+    float3 prefiltered = g_prefilterTexture.SampleLevel(g_brdfSampler, reflection, prefilterLod).rgb;
+    float2 envBRDF = g_brdfLut.Sample(g_brdfSampler, float2(NdotV, roughness)).rg;
+    float3 specularIBL = prefiltered * (F0 * envBRDF.x + envBRDF.y);
+    float3 ambient = Kd_ibl * albedo * irradiance + specularIBL;
     
     float3 directLight =(diffuse + specular) * NdotL * shadow;
 

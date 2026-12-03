@@ -3,18 +3,18 @@
 
 RWTexture2D<float2> g_brdfLUT : register(u0);
 
-cbuffer BRDFLUTConstants : register(b0)
-{
-    uint sampleCount;
-    uint outputSize;
-    uint padding;
-}
 
 [numthreads(8, 8, 1)]
-void BRDFLUTCS(uint3 dispatchThreadId : SV_DispatchThreadID)
+void BRDF_LUT_CS(uint3 dispatchThreadId : SV_DispatchThreadID)
 {
+    const uint sampleCount = 1024;
+
     uint width, height;
     g_brdfLUT.GetDimensions(width, height);
+    if (dispatchThreadId.x >= width || dispatchThreadId.y >= height)
+    {
+        return;
+    }
     float NdotV = max((float(dispatchThreadId.x) + 0.5) / float(width), 0.0000001);
     float roughness = max((float(dispatchThreadId.y) + 0.5) / float(height), 0.0000001);
 
@@ -41,7 +41,7 @@ void BRDFLUTCS(uint3 dispatchThreadId : SV_DispatchThreadID)
         {
             float G = GeometrySmith_IBL(NdotV, NdotL, roughness);
             float G_Vis = (G * VdotH) / max(NdotH * NdotV, 0.0000001);
-            float Fc = pow(1 - VdotH, 5);
+            float Fc = pow(saturate(1.0 - VdotH), 5.0);
             A += (1 - Fc) * G_Vis;
             B += Fc * G_Vis;
         }

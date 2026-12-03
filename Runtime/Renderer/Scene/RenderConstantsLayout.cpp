@@ -29,5 +29,7 @@ bool IsPassBoundShaderResource(uint32_t registerIndex, uint32_t space)
 {
 	return space == 0
 		&& (registerIndex == RenderRegisters::ShadowMap
-			|| registerIndex == RenderRegisters::IrradianceMap);
+			|| registerIndex == RenderRegisters::IrradianceMap
+			|| registerIndex == RenderRegisters::BrdfLut
+			|| registerIndex == RenderRegisters::PrefilterMap);
 }

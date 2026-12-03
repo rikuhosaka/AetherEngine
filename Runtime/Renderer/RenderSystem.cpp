@@ -471,6 +471,8 @@ Result<void> RenderSystem::Render(
 		m_impl->display->BeginMainRenderPass(frameContext, commandList);
 		m_impl->renderer->Render(commandList);
 		m_impl->display->PrepareSceneDepthForRead(frameContext, commandList);
+		m_impl->display->BeginBackBufferPass(frameContext, commandList);
+		m_impl->renderer->DrawToneMapping(commandList);
 		m_impl->renderer->DrawSceneDepthDebug(commandList);
 		if (m_imgui != nullptr)
 		{

@@ -26,6 +26,8 @@ uint32_t BytesPerPixel(ERHIFormat format)
 	case ERHIFormat::R8G8B8A8_UNORM_SRGB:
 	case ERHIFormat::B8G8R8A8_UNORM:
 		return 4;
+	case ERHIFormat::R16G16_FLOAT:
+		return 4;
 	case ERHIFormat::R16G16B16A16_FLOAT:
 		return 8;
 	case ERHIFormat::R32G32B32A32_FLOAT:
