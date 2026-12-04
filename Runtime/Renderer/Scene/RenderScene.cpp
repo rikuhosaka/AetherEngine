@@ -353,12 +353,13 @@ void RenderScene::BeginFrame()
 
 void RenderScene::Build(
 	const RenderFrame& frame,
-	uint32_t frameIndex,
+	uint32_t frameSlot,
+	uint64_t frameNumber,
 	FrameContext& frameContext,
 	RHICommandList* commandList,
 	RenderResourceServices& resources)
 {
-	m_snapshot.frameIndex = frameIndex;
+	m_snapshot.frameIndex = frameSlot;
 	m_snapshot.opaqueItems.clear();
 	m_snapshot.shadowItems.clear();
 	m_snapshot.transparentItems.clear();
@@ -386,9 +387,8 @@ void RenderScene::Build(
 	MeshSystemServices& meshServices = resources.GetMeshServices();
 	TextureSystemServices& textureServices = resources.GetTextureServices();
 	MaterialSystemServices& materialServices = resources.GetMaterialServices();
-	const ViewFrustum viewFrustum = m_snapshot.hasView
-		? MakeViewFrustum(m_snapshot.view.viewProjectionMatrix)
-		: ViewFrustum{};
+	const ViewFrustum viewFrustum = MakeViewFrustum(m_snapshot.view.viewProjectionMatrix);
+	const ViewFrustum lightFrustum = MakeViewFrustum(m_snapshot.frameConstants.lightViewProjection);
 
 	for (const ExtractedObjectSnapshot& object : frame.objects)
 	{
@@ -421,9 +421,15 @@ void RenderScene::Build(
 			continue;
 		}
 
-		// Camera-frustum culling also drops shadow casters that sit outside the view.
-		if (m_snapshot.hasView && AreBoundsCullable(mesh->bounds) &&
-			!IntersectsViewFrustum(viewFrustum, object.worldMatrix, mesh->bounds))
+		const bool cullable = AreBoundsCullable(mesh->bounds);
+		const bool inCamera = !cullable ||
+			IntersectsViewFrustum(viewFrustum, object.worldMatrix, mesh->bounds);
+		const bool inLight = !cullable ||
+			IntersectsViewFrustum(lightFrustum, object.worldMatrix, mesh->bounds);
+		const bool drawOpaque = ((object.layerMask & RenderLayer::Opaque) != 0) && inCamera;
+		const bool drawTransparent = ((object.layerMask & RenderLayer::Transparent) != 0) && inCamera;
+		const bool castShadow = ((object.layerMask & RenderLayer::Shadow) != 0) && inLight;
+		if (!drawOpaque && !drawTransparent && !castShadow)
 		{
 			continue;
 		}
@@ -448,7 +454,7 @@ void RenderScene::Build(
 			resolvedConstants,
 			resources,
 			placeholders,
-			frameIndex);
+			frameNumber);
 		if (!instanceHandle.IsValid())
 		{
 			continue;
@@ -466,15 +472,15 @@ void RenderScene::Build(
 		BuildObjectConstants(object.worldMatrix, constants);
 		m_snapshot.objectConstants.push_back(constants);
 
-		if ((object.layerMask & RenderLayer::Opaque) != 0)
+		if (drawOpaque)
 		{
 			m_snapshot.opaqueItems.push_back(item);
 		}
-		if ((object.layerMask & RenderLayer::Shadow) != 0)
+		if (castShadow)
 		{
 			m_snapshot.shadowItems.push_back(item);
 		}
-		if ((object.layerMask & RenderLayer::Transparent) != 0)
+		if (drawTransparent)
 		{
 			m_snapshot.transparentItems.push_back(item);
 		}
@@ -499,7 +505,7 @@ void RenderScene::Build(
 		std::ranges::sort(m_snapshot.transparentItems, {}, &RenderItem::sortKey);
 	}
 
-	ReleaseStaleMaterialInstances(materialServices, frameIndex);
+	ReleaseStaleMaterialInstances(materialServices, frameNumber);
 }
 
 MaterialInstanceHandle RenderScene::ResolveMaterialInstance(
@@ -510,7 +516,7 @@ MaterialInstanceHandle RenderScene::ResolveMaterialInstance(
 	std::span<const std::vector<std::byte>> constantBuffers,
 	RenderResourceServices& resources,
 	const RenderPlaceholderResources& placeholders,
-	uint32_t frameIndex)
+	uint64_t frameNumber)
 {
 	if (!material.IsValid())
 	{
@@ -528,7 +534,7 @@ MaterialInstanceHandle RenderScene::ResolveMaterialInstance(
 		&& ConstantBuffersEqual(cacheIt->second.constantBuffers, constantBuffers);
 	if (cacheHit)
 	{
-		cacheIt->second.lastUsedFrame = frameIndex;
+		cacheIt->second.lastUsedFrame = frameNumber;
 		return cacheIt->second.instance;
 	}
 
@@ -561,15 +567,15 @@ MaterialInstanceHandle RenderScene::ResolveMaterialInstance(
 	cacheEntry.resolvedTextures.assign(resolvedTextures.begin(), resolvedTextures.end());
 	cacheEntry.constantBuffers.assign(constantBuffers.begin(), constantBuffers.end());
 	cacheEntry.instance = instanceHandle;
-	cacheEntry.lastUsedFrame = frameIndex;
+	cacheEntry.lastUsedFrame = frameNumber;
 	return instanceHandle;
 }
 
-void RenderScene::ReleaseStaleMaterialInstances(MaterialSystemServices& materialServices, uint32_t frameIndex)
+void RenderScene::ReleaseStaleMaterialInstances(MaterialSystemServices& materialServices, uint64_t frameNumber)
 {
 	for (auto cacheIt = m_instanceCache.begin(); cacheIt != m_instanceCache.end();)
 	{
-		const uint32_t unusedFrames = frameIndex - cacheIt->second.lastUsedFrame;
+		const uint64_t unusedFrames = frameNumber - cacheIt->second.lastUsedFrame;
 		if (unusedFrames <= kMaterialInstanceCacheUnusedFrameLimit)
 		{
 			++cacheIt;

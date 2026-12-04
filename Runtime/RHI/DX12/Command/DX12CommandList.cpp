@@ -61,6 +61,7 @@ DX12CommandList::DX12CommandList(const DX12Device* dxDevice)
 	: m_impl(std::make_unique<CommandListImpl>())
 {
 	ID3D12Device* device = dxDevice->GetImpl()->device.Get();
+	m_rtvDescriptorSize = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 	ComPtr<ID3D12CommandAllocator> commandAllocator;
 	const HRESULT allocatorHr =
 		device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&commandAllocator));
@@ -480,10 +481,13 @@ DX12CommandList::OMSetRenderTargets(uint32_t numRTs, const RtvHandle rtvs, bool 
 {
 	if (m_impl->commandList)
 	{
-		D3D12_CPU_DESCRIPTOR_HANDLE rtvHandles[8] = {};
-		for (uint32_t i = 0; i < numRTs; ++i)
+		const uint32_t renderTargetCount = numRTs < D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT
+			? numRTs
+			: D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT;
+		D3D12_CPU_DESCRIPTOR_HANDLE rtvHandles[D3D12_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+		for (uint32_t i = 0; i < renderTargetCount; ++i)
 		{
-			rtvHandles[i] = { rtvs.cpu.ptr + i * sizeof(D3D12_CPU_DESCRIPTOR_HANDLE) };
+			rtvHandles[i].ptr = rtvs.cpu.ptr + static_cast<SIZE_T>(i) * m_rtvDescriptorSize;
 		}
 		const D3D12_CPU_DESCRIPTOR_HANDLE* depthStencil = nullptr;
 		D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = { dsv.cpu.ptr };
@@ -491,7 +495,7 @@ DX12CommandList::OMSetRenderTargets(uint32_t numRTs, const RtvHandle rtvs, bool 
 		{
 			depthStencil = &dsvHandle;
 		}
-		m_impl->commandList->OMSetRenderTargets(numRTs, rtvHandles, singleHandle, depthStencil);
+		m_impl->commandList->OMSetRenderTargets(renderTargetCount, rtvHandles, singleHandle, depthStencil);
 	}
 }
 

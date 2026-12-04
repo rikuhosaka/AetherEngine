@@ -29,6 +29,7 @@ private:
 
 	size_t m_size = 0;
 	uint64_t m_gpuAddress = 0;
+	const DX12Device* m_device = nullptr;
 
 	std::unique_ptr<ResourceImpl> m_impl;
 

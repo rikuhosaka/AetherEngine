@@ -131,9 +131,10 @@ void Renderer::SetEnvironmentCube(TextureHandle environmentCube)
 	m_environmentCube = environmentCube;
 }
 
-void Renderer::BeginFrame(uint32_t frameIndex)
+void Renderer::BeginFrame(uint32_t frameSlot, uint64_t frameNumber)
 {
-	m_frameIndex = frameIndex;
+	m_frameIndex = frameSlot;
+	m_frameNumber = frameNumber;
 	m_sceneBuilt = false;
 	m_scene.BeginFrame();
 }
@@ -151,7 +152,7 @@ void Renderer::BuildScene(RHICommandList* commandList, const RenderFrame& frame)
 		return;
 	}
 
-	m_scene.Build(frame, m_frameIndex, *m_frameContext, commandList, *m_resourceServices);
+	m_scene.Build(frame, m_frameIndex, m_frameNumber, *m_frameContext, commandList, *m_resourceServices);
 	m_sceneBuilt = true;
 }
 
@@ -174,6 +175,44 @@ void Renderer::RenderShadow(RHICommandList* commandList)
 		m_resourceServices->GetMeshServices());
 }
 
+void Renderer::PrepareIbl(RHICommandList* commandList)
+{
+	if (m_frameContext == nullptr || m_resourceServices == nullptr || commandList == nullptr)
+	{
+		LOG_FATAL(LogCategory::Renderer, "Renderer::PrepareIbl called with invalid state");
+		return;
+	}
+
+	(void)m_brdfLut.Execute(*m_frameContext, commandList);
+
+	if (!m_environmentCube.IsValid())
+	{
+		return;
+	}
+
+	Texture* environment = m_resourceServices->GetTextureServices().GetTexture(m_environmentCube);
+	if (environment == nullptr || environment->resource == nullptr)
+	{
+		return;
+	}
+
+	RHITexture* environmentTexture = environment->resource.get();
+	if (m_irradianceSource != m_environmentCube)
+	{
+		if (m_compute.Execute(*m_frameContext, commandList, environmentTexture))
+		{
+			m_irradianceSource = m_environmentCube;
+		}
+	}
+	if (m_prefilterSource != m_environmentCube)
+	{
+		if (m_prefilter.Execute(*m_frameContext, commandList, environmentTexture))
+		{
+			m_prefilterSource = m_environmentCube;
+		}
+	}
+}
+
 void Renderer::Render(RHICommandList* commandList)
 {
 	if (m_frameContext == nullptr || m_resourceServices == nullptr || commandList == nullptr || !m_sceneBuilt)
@@ -182,30 +221,16 @@ void Renderer::Render(RHICommandList* commandList)
 		return;
 	}
 
-	m_brdfLut.Execute(*m_frameContext, commandList);
-
-	if (m_environmentCube.IsValid())
+	if (m_environmentCube.IsValid() && m_scene.GetSnapshot().hasView)
 	{
 		Texture* environment = m_resourceServices->GetTextureServices().GetTexture(m_environmentCube);
 		if (environment != nullptr && environment->resource != nullptr)
 		{
-			RHITexture* environmentTexture = environment->resource.get();
-			m_compute.Execute(*m_frameContext, commandList, environmentTexture);
-			if (m_prefilterSource != m_environmentCube)
-			{
-				if (m_prefilter.Execute(*m_frameContext, commandList, environmentTexture))
-				{
-					m_prefilterSource = m_environmentCube;
-				}
-			}
-			if (m_scene.GetSnapshot().hasView)
-			{
-				m_skybox.Execute(
-					*m_frameContext,
-					commandList,
-					environmentTexture,
-					m_scene.GetSnapshot().frameConstants);
-			}
+			m_skybox.Execute(
+				*m_frameContext,
+				commandList,
+				environment->resource.get(),
+				m_scene.GetSnapshot().frameConstants);
 		}
 	}
 
@@ -229,7 +254,7 @@ void Renderer::DispatchCompute(RHICommandList* commandList, RHITexture* input)
 		return;
 	}
 
-	m_compute.Execute(*m_frameContext, commandList, input);
+	(void)m_compute.Execute(*m_frameContext, commandList, input);
 }
 
 void Renderer::DrawToneMapping(RHICommandList* commandList)

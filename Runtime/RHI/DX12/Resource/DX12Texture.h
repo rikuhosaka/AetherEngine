@@ -43,6 +43,8 @@ private:
 
 	RHITextureDesc m_desc{};
 	std::unique_ptr<ResourceImpl> m_impl{};
+	const DX12Device* m_device = nullptr;
+	bool m_deferRelease = true;
 
 	friend class DX12SwapChain;
 	friend class DX12Device;

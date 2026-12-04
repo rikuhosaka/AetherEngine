@@ -2,7 +2,12 @@
 
 #include "Runtime/RHI/Interface/RHIDevice.h"
 
+#include <cstdint>
+#include <memory>
+
 class DeviceImpl;
+class DX12DeferredDeletionQueue;
+struct ID3D12Resource;
 
 class DX12Device : public RHIDevice
 {
@@ -85,6 +90,13 @@ public:
 
 	Result<std::unique_ptr<RHIImGui>> CreateImGui(const RHIImGuiDesc& desc) override;
 
+	void AdvanceDeferredDeletionFence(RHIFence* fence);
+	void CommitDeferredDeletionFence(uint64_t signaledFenceValue);
+	void RevertDeferredDeletionFence(RHIFence* fence);
+	void FlushDeferredDeletions(RHIFence* fence);
+	void DrainDeferredDeletions();
+	void DeferRelease(ID3D12Resource* resource) const;
+
 protected:
 	std::unique_ptr<DeviceImpl> m_impl = nullptr;
 
@@ -104,4 +116,8 @@ protected:
 	friend class DX12Fence;
 	friend class DX12UploadBuffer;
 	friend class DX12ImGui;
+
+private:
+	mutable std::unique_ptr<DX12DeferredDeletionQueue> m_deletionQueue;
+	uint64_t m_pendingDeletionFence = 0;
 };

@@ -64,5 +64,6 @@ private:
 	RHIServices m_rhi{};
 	RenderServices m_render{};
 	RenderSystemConfig m_config{};
+	uint64_t m_frameNumber = 0;
 	bool m_recording = false;
 };

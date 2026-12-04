@@ -28,6 +28,9 @@
 #include "Runtime/RHI/DX12/Debug/DX12Dred.h"
 #include "Runtime/RHI/DX12/Debug/DX12DebugSettings.h"
 #include "Runtime/RHI/DX12/Debug/DX12Pix.h"
+#include "Runtime/RHI/DX12/Memory/DX12DeferredDeletionQueue.h"
+#include "Runtime/RHI/DX12/Sync/DX12Fence.h"
+#include "Runtime/RHI/DX12/Sync/FenceImpl.h"
 
 namespace
 {
@@ -97,10 +100,17 @@ DeviceImpl* DX12Device::GetImpl() const
 	return m_impl.get();
 }
 
-DX12Device::DX12Device() = default;
+DX12Device::DX12Device()
+	: m_deletionQueue(std::make_unique<DX12DeferredDeletionQueue>())
+{
+}
 
 DX12Device::~DX12Device()
 {
+	if (m_deletionQueue)
+	{
+		m_deletionQueue->Drain();
+	}
 	DX12Debug::DetachDevice();
 	DX12Debug::DetachFactory();
 	if (m_impl)
@@ -109,6 +119,83 @@ DX12Device::~DX12Device()
 		m_impl->factory = nullptr;
 		m_impl = nullptr;
 	}
+}
+
+namespace
+{
+DX12Fence* AsDx12Fence(RHIFence* fence)
+{
+	return static_cast<DX12Fence*>(fence);
+}
+} // namespace
+
+void DX12Device::AdvanceDeferredDeletionFence(RHIFence* fence)
+{
+	DX12Fence* dxFence = AsDx12Fence(fence);
+	if (dxFence == nullptr || dxFence->GetImpl() == nullptr)
+	{
+		return;
+	}
+
+	m_pendingDeletionFence = dxFence->GetImpl()->currentFenceValue + 1;
+}
+
+void DX12Device::CommitDeferredDeletionFence(uint64_t signaledFenceValue)
+{
+	if (signaledFenceValue == 0)
+	{
+		return;
+	}
+
+	m_pendingDeletionFence = signaledFenceValue;
+}
+
+void DX12Device::RevertDeferredDeletionFence(RHIFence* fence)
+{
+	DX12Fence* dxFence = AsDx12Fence(fence);
+	if (dxFence == nullptr || dxFence->GetImpl() == nullptr)
+	{
+		return;
+	}
+
+	m_pendingDeletionFence = dxFence->GetImpl()->currentFenceValue;
+}
+
+void DX12Device::FlushDeferredDeletions(RHIFence* fence)
+{
+	if (m_deletionQueue == nullptr)
+	{
+		return;
+	}
+
+	m_deletionQueue->Flush(AsDx12Fence(fence));
+}
+
+void DX12Device::DrainDeferredDeletions()
+{
+	if (m_deletionQueue == nullptr)
+	{
+		return;
+	}
+
+	m_deletionQueue->Drain();
+}
+
+void DX12Device::DeferRelease(ID3D12Resource* resource) const
+{
+	if (resource == nullptr)
+	{
+		return;
+	}
+
+	ComPtr<ID3D12Resource> owned;
+	owned.Attach(resource);
+	if (m_deletionQueue == nullptr)
+	{
+		return;
+	}
+
+	m_deletionQueue->Enqueue(m_pendingDeletionFence, std::move(owned));
 }
 
 Result<void> DX12Device::Initialize()
@@ -130,13 +217,6 @@ Result<void> DX12Device::Initialize()
 		return FailRuntime(LogCategory::RHI, ErrorCode::DeviceLost,
 			"Failed to create DXGIFactory");
 	}
-	std::vector<ComPtr<IDXGIAdapter>> adapters;
-	ComPtr<IDXGIAdapter> tmpAdapter = nullptr;
-	for (int i = 0; dxgiFactory->EnumAdapters(i, &tmpAdapter) != DXGI_ERROR_NOT_FOUND; ++i)
-	{
-		adapters.push_back(tmpAdapter);
-	}
-
 	if (DX12Debug::IsEnabled())
 	{
 		DX12Debug::LogAdapters(dxgiFactory.Get());
@@ -144,29 +224,51 @@ Result<void> DX12Device::Initialize()
 
 	DX12Debug::AttachFactory(dxgiFactory.Get());
 
-	for (auto adpt : adapters)
-	{
-		DXGI_ADAPTER_DESC adesc = {};
-		adpt->GetDesc(&adesc);
-		std::wstring strDesc = adesc.Description;
-		if (strDesc.find(L"NVIDIA") != std::string::npos)
-		{
-			tmpAdapter = adpt;
-			break;
-		}
-	}
-
+	ComPtr<IDXGIAdapter1> adapter;
 	ComPtr<ID3D12Device> device;
-	D3D_FEATURE_LEVEL featureLevel;
-	for (auto l : levels)
+	D3D_FEATURE_LEVEL featureLevel = D3D_FEATURE_LEVEL_11_0;
+	for (UINT adapterIndex = 0;; ++adapterIndex)
 	{
-		if (D3D12CreateDevice(tmpAdapter.Get(), l, IID_PPV_ARGS(&device)) == S_OK)
+		ComPtr<IDXGIAdapter1> candidate;
+		const HRESULT enumResult = dxgiFactory->EnumAdapterByGpuPreference(
+			adapterIndex,
+			DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+			IID_PPV_ARGS(&candidate));
+		if (enumResult == DXGI_ERROR_NOT_FOUND)
 		{
-			featureLevel = l;
+			break;
+		}
+		if (FAILED(enumResult))
+		{
+			return FailRuntime(LogCategory::RHI, ErrorCode::DeviceLost,
+				"Failed to enumerate DXGI adapters");
+		}
+
+		DXGI_ADAPTER_DESC1 desc{};
+		if (FAILED(candidate->GetDesc1(&desc)))
+		{
+			continue;
+		}
+		if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0)
+		{
+			continue;
+		}
+
+		for (const D3D_FEATURE_LEVEL level : levels)
+		{
+			if (SUCCEEDED(D3D12CreateDevice(candidate.Get(), level, IID_PPV_ARGS(&device))))
+			{
+				adapter = std::move(candidate);
+				featureLevel = level;
+				break;
+			}
+		}
+		if (device)
+		{
 			break;
 		}
 	}
-	if (!device)
+	if (!adapter || !device)
 	{
 		return FailRuntime(LogCategory::RHI, ErrorCode::DeviceLost,
 			"Failed to create D3D12 device");

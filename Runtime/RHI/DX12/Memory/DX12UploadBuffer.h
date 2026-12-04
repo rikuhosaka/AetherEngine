@@ -26,6 +26,7 @@ private:
 	static Result<std::unique_ptr<DX12UploadBuffer>> Create(size_t capacityInBytes, const DX12Device* dxDevice);
 
 	std::unique_ptr<ResourceImpl> m_impl;
+	const DX12Device* m_device = nullptr;
 
 	ResourceImpl* GetImpl() const { return m_impl.get(); }
 

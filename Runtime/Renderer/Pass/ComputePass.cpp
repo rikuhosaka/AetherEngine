@@ -177,27 +177,27 @@ void ComputePass::Configure(
 	m_shaderSourcePolicy = shaderSourcePolicy;
 }
 
-void ComputePass::Execute(
+bool ComputePass::Execute(
 	FrameContext& frameContext,
 	RHICommandList* commandList,
 	RHITexture* input)
 {
 	if (commandList == nullptr || input == nullptr || input->GetWidth() == 0 || input->GetHeight() == 0)
 	{
-		return;
+		return false;
 	}
 	if (input->GetArraySize() != 6)
 	{
-		return;
+		return false;
 	}
 	if (!EnsureReady() || !EnsureOutput(kIrradianceFaceSize, kIrradianceFaceSize, 6))
 	{
-		return;
+		return false;
 	}
 	if (frameContext.transientDescriptors == nullptr || frameContext.uploadBuffer == nullptr)
 	{
 		LOG_ERROR(LogCategory::Renderer, "Compute pass requires transient descriptors and an upload buffer");
-		return;
+		return false;
 	}
 
 	const RHIScopedDebugEvent passEvent(commandList, "Compute");
@@ -268,7 +268,7 @@ void ComputePass::Execute(
 	};
 	if (!bindTable(srvTable, false) || !bindTable(uavTable, true))
 	{
-		return;
+		return false;
 	}
 
 	IrradianceMapConstants constants{};
@@ -277,7 +277,7 @@ void ComputePass::Execute(
 	if (allocation.cpuAddress == nullptr)
 	{
 		LOG_ERROR(LogCategory::Renderer, "Failed to allocate irradiance map constants");
-		return;
+		return false;
 	}
 	std::memset(allocation.cpuAddress, 0, kConstantBufferBytes);
 	std::memcpy(allocation.cpuAddress, &constants, sizeof(constants));
@@ -286,7 +286,7 @@ void ComputePass::Execute(
 	if (constantDescriptor == UINT32_MAX)
 	{
 		LOG_ERROR(LogCategory::Renderer, "Failed to allocate an irradiance constant buffer view");
-		return;
+		return false;
 	}
 	m_device->WriteConstantBufferView(
 		frameContext.uploadBuffer,
@@ -303,6 +303,7 @@ void ComputePass::Execute(
 		m_output->GetArraySize());
 	commandList->ResourceBarrier(m_output.get(), ERHIResourceState::PixelShaderResource);
 	commandList->ResourceBarrier(input, ERHIResourceState::PixelShaderResource);
+	return true;
 }
 
 bool ComputePass::EnsureOutput(uint32_t width, uint32_t height, uint32_t arraySize)

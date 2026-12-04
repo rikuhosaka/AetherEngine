@@ -35,6 +35,7 @@ Result<std::unique_ptr<DX12Texture>> DX12Texture::Create(
 DX12Texture::DX12Texture(const RHITextureDesc& desc, const DX12Device* dxDevice)
 	: m_desc(desc)
 	, m_impl(std::make_unique<ResourceImpl>())
+	, m_device(dxDevice)
 {
 	ID3D12Device* device = dxDevice->GetImpl()->device.Get();
 	ComPtr<ID3D12Resource> texture;
@@ -107,6 +108,7 @@ DX12Texture::DX12Texture(const RHITextureDesc& desc, const DX12Device* dxDevice)
 DX12Texture::DX12Texture(const RHITextureDesc& desc, std::unique_ptr<ResourceImpl> resource)
 	: m_desc(desc)
 	, m_impl(std::move(resource))
+	, m_deferRelease(false)
 {
 	if (m_impl != nullptr && m_impl->resource != nullptr)
 	{
@@ -137,10 +139,18 @@ ERHIFormat DX12Texture::GetShaderResourceViewFormat() const
 
 DX12Texture::~DX12Texture()
 {
-	if (m_impl && m_impl->resource)
+	if (m_impl == nullptr || m_impl->resource == nullptr)
+	{
+		return;
+	}
+
+	if (!m_deferRelease || m_device == nullptr)
 	{
 		m_impl->resource.Reset();
+		return;
 	}
+
+	m_device->DeferRelease(m_impl->resource.Detach());
 }
 
 void DX12Texture::TransitionResource(ERHIResourceState newState, const RHICommandList* rhiCommandList)

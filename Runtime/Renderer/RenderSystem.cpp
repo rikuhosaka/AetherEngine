@@ -48,6 +48,19 @@ struct RenderSystemImpl
 	std::unique_ptr<Renderer> renderer{};
 };
 
+namespace
+{
+DX12Device* GetDx12Device(RenderSystemImpl* impl)
+{
+	if (impl == nullptr || impl->device == nullptr)
+	{
+		return nullptr;
+	}
+
+	return static_cast<DX12Device*>(impl->device.get());
+}
+} // namespace
+
 RenderSystem::RenderSystem() = default;
 
 RenderSystem::~RenderSystem() = default;
@@ -107,6 +120,10 @@ void RenderSystem::DiscardRecording(FrameContext& frameContext)
 	}
 	EndBarrierFrame();
 	m_recording = false;
+	if (DX12Device* device = GetDx12Device(m_impl.get()))
+	{
+		device->RevertDeferredDeletionFence(m_rhi.frameFence);
+	}
 }
 
 Result<void> RenderSystem::Initialize(
@@ -296,6 +313,11 @@ Result<FrameContext*> RenderSystem::BeginRecording()
 			"RenderSystem requires a command list");
 	}
 
+	if (DX12Device* device = GetDx12Device(m_impl.get()))
+	{
+		device->AdvanceDeferredDeletionFence(m_rhi.frameFence);
+	}
+
 	commandList->Reset();
 	if (frameContext.uploadBuffer != nullptr)
 	{
@@ -340,7 +362,15 @@ Result<void> RenderSystem::SubmitAndWait()
 
 	m_rhi.graphicsQueue->ExecuteCommandLists({ commandList });
 	const uint64_t fenceValue = m_rhi.graphicsQueue->Signal(m_rhi.frameFence);
+	if (DX12Device* device = GetDx12Device(m_impl.get()))
+	{
+		device->CommitDeferredDeletionFence(fenceValue);
+	}
 	m_rhi.frameFence->WaitCPU(fenceValue);
+	if (DX12Device* device = GetDx12Device(m_impl.get()))
+	{
+		device->FlushDeferredDeletions(m_rhi.frameFence);
+	}
 	frameContext.fenceValue = 0;
 	EndBarrierFrame();
 	m_recording = false;
@@ -434,6 +464,10 @@ Result<void> RenderSystem::Render(
 	{
 		m_rhi.frameFence->WaitCPU(frameContext.fenceValue);
 	}
+	if (DX12Device* device = GetDx12Device(m_impl.get()))
+	{
+		device->FlushDeferredDeletions(m_rhi.frameFence);
+	}
 
 	if (m_rhi.barrierDebug != nullptr)
 	{
@@ -450,6 +484,11 @@ Result<void> RenderSystem::Render(
 			"RenderSystem requires a command list");
 	}
 
+	if (DX12Device* device = GetDx12Device(m_impl.get()))
+	{
+		device->AdvanceDeferredDeletionFence(m_rhi.frameFence);
+	}
+
 	commandList->Reset();
 	if (frameContext.uploadBuffer != nullptr)
 	{
@@ -462,12 +501,15 @@ Result<void> RenderSystem::Render(
 
 	m_recording = true;
 	m_impl->renderer->SetFrameContext(&frameContext);
-	m_impl->renderer->BeginFrame(frameContext.frameIndex);
+	const uint64_t frameNumber = m_frameNumber;
+	++m_frameNumber;
+	m_impl->renderer->BeginFrame(frameContext.frameIndex, frameNumber);
 
 	{
 		const RHIScopedDebugEvent frameEvent(commandList, "Frame");
 		m_impl->renderer->BuildScene(commandList, frame);
 		m_impl->renderer->RenderShadow(commandList);
+		m_impl->renderer->PrepareIbl(commandList);
 		m_impl->display->BeginMainRenderPass(frameContext, commandList);
 		m_impl->renderer->Render(commandList);
 		m_impl->display->PrepareSceneDepthForRead(frameContext, commandList);
@@ -500,6 +542,10 @@ Result<void> RenderSystem::Render(
 
 	m_rhi.graphicsQueue->ExecuteCommandLists({ commandList });
 	frameContext.fenceValue = m_rhi.graphicsQueue->Signal(m_rhi.frameFence);
+	if (DX12Device* device = GetDx12Device(m_impl.get()))
+	{
+		device->CommitDeferredDeletionFence(frameContext.fenceValue);
+	}
 	m_impl->display->Present(m_config.vsync ? 1u : 0u, 0u);
 	EndBarrierFrame();
 	m_recording = false;

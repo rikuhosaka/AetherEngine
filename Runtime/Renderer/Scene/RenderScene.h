@@ -22,7 +22,8 @@ public:
 
 	void Build(
 		const RenderFrame& frame,
-		uint32_t frameIndex,
+		uint32_t frameSlot,
+		uint64_t frameNumber,
 		FrameContext& frameContext,
 		RHICommandList* commandList,
 		RenderResourceServices& resources);
@@ -37,7 +38,7 @@ private:
 		std::vector<TextureHandle> resolvedTextures{};
 		std::vector<std::vector<std::byte>> constantBuffers{};
 		MaterialInstanceHandle instance{};
-		uint32_t lastUsedFrame = 0;
+		uint64_t lastUsedFrame = 0;
 	};
 
 	struct RenderObjectIdHash
@@ -56,9 +57,9 @@ private:
 		std::span<const std::vector<std::byte>> constantBuffers,
 		RenderResourceServices& resources,
 		const RenderPlaceholderResources& placeholders,
-		uint32_t frameIndex);
+		uint64_t frameNumber);
 
-	void ReleaseStaleMaterialInstances(MaterialSystemServices& materialServices, uint32_t frameIndex);
+	void ReleaseStaleMaterialInstances(MaterialSystemServices& materialServices, uint64_t frameNumber);
 
 	std::filesystem::path m_shaderRoot{};
 	RenderFrameSnapshot m_snapshot{};

@@ -16,7 +16,8 @@ DX12Buffer::DX12Buffer(
 	const RHIBufferDesc& bufferDesc,
 	const DX12Device* dxDevice,
 	std::string_view namePrefix)
-	: m_impl(std::make_unique<ResourceImpl>())
+	: m_device(dxDevice)
+	, m_impl(std::make_unique<ResourceImpl>())
 {
 	ID3D12Device* device = dxDevice->GetImpl()->device.Get();
 	ComPtr<ID3D12Resource> buffer;
@@ -69,10 +70,18 @@ DX12Buffer::DX12Buffer(
 
 DX12Buffer::~DX12Buffer()
 {
-	if (m_impl && m_impl->resource)
+	if (m_impl == nullptr || m_impl->resource == nullptr)
+	{
+		return;
+	}
+
+	if (m_device == nullptr)
 	{
 		m_impl->resource.Reset();
+		return;
 	}
+
+	m_device->DeferRelease(m_impl->resource.Detach());
 }
 
 void* DX12Buffer::Map()

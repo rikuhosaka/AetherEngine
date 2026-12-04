@@ -1,6 +1,7 @@
 #include "Runtime/Renderer/GpuQueueRetirement.h"
 
 #include "Runtime/Renderer/RHIServices.h"
+#include "Runtime/RHI/DX12/Device/DX12Device.h"
 #include "Runtime/RHI/Interface/RHICommandList.h"
 #include "Runtime/RHI/Interface/RHICommandQueue.h"
 #include "Runtime/RHI/Interface/RHIFence.h"
@@ -53,5 +54,10 @@ void RetireGraphicsQueue(RHIServices* services)
 	for (FrameContext& frameContext : services->frameContexts)
 	{
 		ReleaseCommandListReferences(frameContext.graphicsCommandList);
+	}
+
+	if (services->device != nullptr)
+	{
+		static_cast<DX12Device*>(services->device)->DrainDeferredDeletions();
 	}
 }

@@ -98,6 +98,7 @@ private:
 	static Result<std::unique_ptr<DX12CommandList>> Create(const DX12Device* dxDevice);
 
 	std::unique_ptr<CommandListImpl> m_impl = nullptr;
+	uint32_t m_rtvDescriptorSize = 0;
 	bool m_isRecording = false;
 
 	CommandListImpl* GetImpl() const;

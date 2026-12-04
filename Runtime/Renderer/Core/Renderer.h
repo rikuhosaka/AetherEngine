@@ -38,9 +38,10 @@ public:
 	void SetFrameContext(FrameContext* frameContext);
 	void SetEnvironmentCube(TextureHandle environmentCube);
 
-	void BeginFrame(uint32_t frameIndex);
+	void BeginFrame(uint32_t frameSlot, uint64_t frameNumber);
 	void BuildScene(RHICommandList* commandList, const RenderFrame& frame);
 	void RenderShadow(RHICommandList* commandList);
+	void PrepareIbl(RHICommandList* commandList);
 	void Render(RHICommandList* commandList);
 	void DrawToneMapping(RHICommandList* commandList);
 	void DrawSceneDepthDebug(RHICommandList* commandList);
@@ -79,8 +80,10 @@ private:
 	BrdfLutPass m_brdfLut{};
 	SkyboxPass m_skybox{};
 	TextureHandle m_environmentCube{};
+	TextureHandle m_irradianceSource{};
 	TextureHandle m_prefilterSource{};
 	uint32_t m_frameIndex = 0;
+	uint64_t m_frameNumber = 0;
 	bool m_sceneBuilt = false;
 	bool m_visualizeSceneDepth = false;
 };

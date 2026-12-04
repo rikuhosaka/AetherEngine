@@ -28,7 +28,8 @@ public:
 		const std::filesystem::path& compiledShaderRoot,
 		ShaderSourcePolicy shaderSourcePolicy);
 
-	void Execute(
+	// Returns false when the irradiance cube was not written.
+	[[nodiscard]] bool Execute(
 		FrameContext& frameContext,
 		RHICommandList* commandList,
 		RHITexture* input);

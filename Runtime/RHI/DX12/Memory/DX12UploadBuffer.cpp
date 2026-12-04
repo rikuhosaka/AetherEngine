@@ -41,6 +41,7 @@ DX12UploadBuffer::DX12UploadBuffer(size_t capacityInBytes, const DX12Device* dxD
 	: m_capacity(capacityInBytes)
 	, m_cursor(0)
 	, m_impl(std::make_unique<ResourceImpl>())
+	, m_device(dxDevice)
 {
 	if (m_capacity == 0)
 	{
@@ -87,12 +88,24 @@ DX12UploadBuffer::DX12UploadBuffer(size_t capacityInBytes, const DX12Device* dxD
 
 DX12UploadBuffer::~DX12UploadBuffer()
 {
-	if (m_impl->resource && m_mappedBase)
+	if (m_impl != nullptr && m_impl->resource && m_mappedBase)
 	{
 		m_impl->resource->Unmap(0, nullptr);
 		m_mappedBase = nullptr;
 	}
-	m_impl->resource.Reset();
+
+	if (m_impl == nullptr || m_impl->resource == nullptr)
+	{
+		return;
+	}
+
+	if (m_device == nullptr)
+	{
+		m_impl->resource.Reset();
+		return;
+	}
+
+	m_device->DeferRelease(m_impl->resource.Detach());
 }
 
 void DX12UploadBuffer::TransitionResource(ERHIResourceState newState, const RHICommandList* commandList)
