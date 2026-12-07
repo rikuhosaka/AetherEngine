@@ -62,6 +62,7 @@ struct RenderFrameSnapshot
 	FrameConstants frameConstants{};
 	bool hasView = false;
 	bool hasLighting = false;
+	bool hasShadowLight = false;
 	std::vector<RenderItem> opaqueItems{};
 	std::vector<RenderItem> shadowItems{};
 	std::vector<RenderItem> transparentItems{};

@@ -461,7 +461,8 @@ ShaderReflectionData ConvertD3D12ShaderReflection(
 		binding.Register = bindDesc.BindPoint;
 		binding.Space = bindDesc.Space;
 		binding.BindCount = bindDesc.BindCount;
-		binding.IsBindless = bindDesc.BindCount == UINT_MAX;
+		// DXC reports an unbounded array as 0. Some compilers use UINT_MAX.
+		binding.IsBindless = bindDesc.BindCount == 0 || bindDesc.BindCount == UINT_MAX;
 		data.Bindings.push_back(std::move(binding));
 	}
 

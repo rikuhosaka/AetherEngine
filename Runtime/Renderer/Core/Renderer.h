@@ -18,7 +18,7 @@
 #include <memory>
 
 class PipelineStateCache;
-class RHIDescriptorAllocator;
+class RHIBindlessTextureAllocator;
 class RHIDevice;
 class RHICommandList;
 class RenderResourceServices;
@@ -33,7 +33,7 @@ public:
 
 	Result<void> Initialize(
 		RHIDevice* device,
-		RHIDescriptorAllocator* descriptorAllocator,
+		RHIBindlessTextureAllocator* bindlessTextures,
 		const RendererConfig& config);
 	void SetFrameContext(FrameContext* frameContext);
 	void SetEnvironmentCube(TextureHandle environmentCube);

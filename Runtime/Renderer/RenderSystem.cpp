@@ -19,6 +19,7 @@
 #include "Runtime/RHI/Interface/RHIDevice.h"
 #include "Runtime/RHI/Interface/RHIFence.h"
 #include "Runtime/RHI/Interface/RHIImGui.h"
+#include "Runtime/RHI/Interface/RHIBindlessTextureAllocator.h"
 #include "Runtime/RHI/Interface/RHITransientDescriptorAllocator.h"
 #include "Runtime/RHI/Interface/RHIUploadBuffer.h"
 
@@ -42,9 +43,8 @@ struct RenderSystemImpl
 	std::unique_ptr<RHIFence> frameFence{};
 	std::array<std::unique_ptr<RHICommandList>, RHIServices::kFrameCount> commandLists{};
 	std::array<std::unique_ptr<RHIUploadBuffer>, RHIServices::kFrameCount> uploadBuffers{};
-	std::array<std::unique_ptr<RHITransientDescriptorAllocator>, RHIServices::kFrameCount> transientAllocators{};
+	std::unique_ptr<RHIBindlessTextureAllocator> bindlessTextures{};
 	std::unique_ptr<DisplayContext> display{};
-	std::unique_ptr<RHIDescriptorAllocator> descriptorAllocator{};
 	std::unique_ptr<Renderer> renderer{};
 };
 
@@ -83,21 +83,19 @@ Result<void> RenderSystem::CreateFrameResources()
 		}
 		m_impl->uploadBuffers[frameIndex] = std::move(uploadBufferResult.value);
 
-		auto transientAllocatorResult = m_impl->device->CreateTransientDescriptorAllocator(kTransientDescriptorCount);
-		if (!transientAllocatorResult)
+		if (m_impl->bindlessTextures == nullptr)
 		{
-			return MakeFail(
-				transientAllocatorResult.error.code,
-				transientAllocatorResult.error.message);
+			return FailInternal(LogCategory::Core, ErrorCode::InvalidArgument,
+				"RenderSystem requires a bindless texture allocator");
 		}
-		m_impl->transientAllocators[frameIndex] = std::move(transientAllocatorResult.value);
 
 		FrameContext& frameContext = m_rhi.frameContexts[frameIndex];
 		frameContext.frameIndex = frameIndex;
 		frameContext.fenceValue = 0;
 		frameContext.graphicsCommandList = m_impl->commandLists[frameIndex].get();
 		frameContext.uploadBuffer = m_impl->uploadBuffers[frameIndex].get();
-		frameContext.transientDescriptors = m_impl->transientAllocators[frameIndex].get();
+		frameContext.transientDescriptors = m_impl->bindlessTextures->GetTransientAllocator(frameIndex);
+		frameContext.bindlessTextures = m_impl->bindlessTextures.get();
 	}
 
 	return MakeOk();
@@ -179,6 +177,17 @@ Result<void> RenderSystem::Initialize(
 	}
 	m_impl->frameFence = std::move(fenceResult.value);
 
+	auto bindlessResult = m_impl->device->CreateBindlessTextureAllocator(
+		kPersistentDescriptorCount,
+		kTransientDescriptorCount,
+		RHIServices::kFrameCount);
+	if (!bindlessResult)
+	{
+		Shutdown();
+		return MakeFail(bindlessResult.error.code, bindlessResult.error.message);
+	}
+	m_impl->bindlessTextures = std::move(bindlessResult.value);
+
 	if (auto frameResourcesResult = CreateFrameResources(); !frameResourcesResult)
 	{
 		Shutdown();
@@ -206,16 +215,6 @@ Result<void> RenderSystem::Initialize(
 	}
 	m_impl->display = std::move(displayResult.value);
 
-	auto descriptorAllocatorResult = m_rhi.device->CreateDescriptorAllocator(kPersistentDescriptorCount);
-	if (!descriptorAllocatorResult)
-	{
-		Shutdown();
-		return MakeFail(
-			descriptorAllocatorResult.error.code,
-			descriptorAllocatorResult.error.message);
-	}
-	m_impl->descriptorAllocator = std::move(descriptorAllocatorResult.value);
-
 	m_impl->renderer = std::make_unique<Renderer>();
 	RendererConfig rendererConfig = m_config.renderer;
 #ifdef AETHER_PRECOMPILED_SHADERS_ONLY
@@ -228,7 +227,7 @@ Result<void> RenderSystem::Initialize(
 
 	if (auto rendererResult = m_impl->renderer->Initialize(
 			m_rhi.device,
-			m_impl->descriptorAllocator.get(),
+			m_impl->bindlessTextures.get(),
 			rendererConfig);
 		!rendererResult)
 	{
@@ -264,7 +263,7 @@ void RenderSystem::Shutdown()
 	RetireGraphicsQueue(&m_rhi);
 	m_render = {};
 	m_impl->renderer.reset();
-	m_impl->descriptorAllocator.reset();
+	m_impl->bindlessTextures.reset();
 	m_impl->display.reset();
 	m_impl.reset();
 	m_rhi = {};
@@ -493,6 +492,10 @@ Result<void> RenderSystem::Render(
 	if (frameContext.uploadBuffer != nullptr)
 	{
 		frameContext.uploadBuffer->Reset();
+	}
+	if (m_impl->bindlessTextures != nullptr)
+	{
+		m_impl->bindlessTextures->BeginFrame(slot);
 	}
 	if (frameContext.transientDescriptors != nullptr)
 	{

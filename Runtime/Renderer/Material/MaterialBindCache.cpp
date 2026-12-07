@@ -324,6 +324,11 @@ bool MaterialBindCache::Bind(
 
 		if (slot.RootType == RHIRootParamType::SRV)
 		{
+			if (slot.Space != 0)
+			{
+				continue;
+			}
+
 			if (ShaderResourceParameterAlreadyBound(material, slotIndex, slot.RootParameterIndex))
 			{
 				continue;
@@ -353,15 +358,13 @@ bool MaterialBindCache::Bind(
 			continue;
 		}
 
-		const uint32_t descriptorIndex = frameContext.transientDescriptors->Allocate();
-		if (descriptorIndex == UINT32_MAX)
+		if (slot.RootParameterIndex >= material.rootSignatureLayout.parameters.size()
+			|| material.rootSignatureLayout.parameters[slot.RootParameterIndex].kind
+				!= RHIRootParameterKind::RootCBV)
 		{
-			LOG_ERROR(LogCategory::RHI, "Transient descriptor allocation failed during material bind");
+			LOG_ERROR(LogCategory::Renderer, "Material constant buffer is not a root CBV");
 			return false;
 		}
-
-		const CpuDescHandle cpuHandle = frameContext.transientDescriptors->GetCpuHandle(descriptorIndex);
-		const GpuDescHandle gpuHandle = frameContext.transientDescriptors->GetGpuHandle(descriptorIndex);
 
 		const std::optional<size_t> layoutIndex =
 			FindConstantLayoutIndex(material, slot.Register, slot.Space);
@@ -382,20 +385,16 @@ bool MaterialBindCache::Bind(
 
 		const size_t constantSize = constantData.size();
 		RHIUploadAllocation allocation = frameContext.uploadBuffer->Allocate(constantSize, 256);
-		if (allocation.cpuAddress == nullptr)
+		if (allocation.cpuAddress == nullptr || allocation.gpuVirtualAddress == 0)
 		{
 			LOG_ERROR(LogCategory::RHI, "Upload buffer allocation failed during material bind");
 			return false;
 		}
 
 		std::memcpy(allocation.cpuAddress, constantData.data(), constantSize);
-		m_device->WriteConstantBufferView(
-			frameContext.uploadBuffer,
-			allocation.offset,
-			static_cast<uint32_t>(constantSize),
-			cpuHandle);
-
-		commandList->SetGraphicsRootDescriptorTable(slot.RootParameterIndex, gpuHandle.ptr);
+		commandList->SetGraphicsRootConstantBufferView(
+			slot.RootParameterIndex,
+			allocation.gpuVirtualAddress);
 	}
 
 	return true;

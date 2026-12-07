@@ -223,6 +223,11 @@ Result<void> BuildSceneGpuUpload(
 
 		if (entity.mesh.empty())
 		{
+			if (entity.light.has_value())
+			{
+				continue;
+			}
+
 			return FailInternal(
 				LogCategory::Asset,
 				ErrorCode::InvalidArgument,

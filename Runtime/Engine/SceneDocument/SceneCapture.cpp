@@ -3,7 +3,9 @@
 #include "Runtime/Engine/SceneDocument/SceneComponentMap.h"
 #include "Runtime/Engine/World/Component/DocumentEntityId.h"
 #include "Runtime/Engine/World/World.h"
+#include "Runtime/Renderer/Scene/FbxSceneAssets.h"
 
+#include <cstring>
 #include <string>
 #include <utility>
 
@@ -25,6 +27,24 @@ namespace
 	}
 
 	return true;
+}
+
+void CopyLiveTint(const Renderable& renderable, float tint[4])
+{
+	if (renderable.overrides.parameters.empty())
+	{
+		return;
+	}
+
+	const WorldMaterialParameterBlock& block = renderable.overrides.parameters.front();
+	if (block.data.size() != sizeof(LitMaterialConstants))
+	{
+		return;
+	}
+
+	LitMaterialConstants constants{};
+	std::memcpy(&constants, block.data.data(), sizeof(constants));
+	std::memcpy(tint, constants.tint, sizeof(float) * 4);
 }
 
 [[nodiscard]] EntityId FindDocumentEntity(const World& world, uint32_t id)
@@ -67,9 +87,15 @@ Result<SceneDocument> CaptureScene(const World& world, const SceneDocument& auth
 		}
 
 		const bool model = !authored.entities[index].model.empty();
+		const bool hasMesh = !authored.entities[index].mesh.empty();
+		const bool expectRenderable = !model && hasMesh;
 		const TransformComponent* transform = world.GetTransform(entity);
 		const Renderable* renderable = world.Get<Renderable>(entity);
-		if (transform == nullptr || (!model && renderable == nullptr) || (model && renderable != nullptr))
+		const LightComponent* liveLight = world.Get<LightComponent>(entity);
+		if (transform == nullptr
+			|| (expectRenderable && renderable == nullptr)
+			|| (!expectRenderable && renderable != nullptr)
+			|| (!model && !hasMesh && liveLight == nullptr))
 		{
 			return FailRuntime<SceneDocument>(
 				LogCategory::ECS,
@@ -79,8 +105,8 @@ Result<SceneDocument> CaptureScene(const World& world, const SceneDocument& auth
 
 		WorldDocumentEntity capturedWorld = authoredWorld;
 		capturedWorld.name = std::string(world.GetName(entity));
-		capturedWorld.hasRenderable = !model;
-		if (!model)
+		capturedWorld.hasRenderable = expectRenderable;
+		if (expectRenderable)
 		{
 			capturedWorld.submeshIndex = renderable->submeshIndex;
 			capturedWorld.layerMask = renderable->layerMask;
@@ -108,6 +134,10 @@ Result<SceneDocument> CaptureScene(const World& world, const SceneDocument& auth
 
 		SceneEntity capturedEntity = authored.entities[index];
 		capturedEntity.transform = ToSceneTransform(*transform);
+		if (renderable != nullptr)
+		{
+			CopyLiveTint(*renderable, capturedEntity.tint);
+		}
 		if (const RigidBody* body = world.Get<RigidBody>(entity))
 		{
 			capturedEntity.body = ToSceneRigidBody(*body);

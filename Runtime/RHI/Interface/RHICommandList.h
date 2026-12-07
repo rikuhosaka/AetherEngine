@@ -48,6 +48,7 @@ public:
 		uint32_t bytesPerRow,
 		uint32_t numRows) = 0;
 	virtual void SetGraphicsRootDescriptorTable(uint32_t index, uint64_t baseDescriptor) = 0;
+	virtual void SetGraphicsRootConstantBufferView(uint32_t rootParameterIndex, uint64_t gpuVirtualAddress) = 0;
 	virtual void SetGraphicsRoot32BitConstants(
 		uint32_t rootParameterIndex,
 		uint32_t num32BitValues,
@@ -55,6 +56,7 @@ public:
 		uint32_t destOffsetIn32BitValues = 0) = 0;
 	virtual void SetComputeRootSignature(const RHIRootSignature* rootSig) = 0;
 	virtual void SetComputeRootDescriptorTable(uint32_t index, uint64_t baseDescriptor) = 0;
+	virtual void SetComputeRootConstantBufferView(uint32_t rootParameterIndex, uint64_t gpuVirtualAddress) = 0;
 	virtual void SetComputeRoot32BitConstants(
 		uint32_t rootParameterIndex,
 		uint32_t num32BitValues,

@@ -8,6 +8,7 @@
 #include "Runtime/Engine/Application/Subsystem/SubsystemRegistry.h"
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/Engine.h"
+#include "Runtime/Engine/EngineInstance/Subsystem/SceneDocumentSubsystem.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/UiSubsystem.h"
 #include "Runtime/Engine/World/World.h"
 
@@ -28,6 +29,7 @@ std::span<const char* const> EditorUiSubsystem::GetDependencies() const
 
 Result<void> EditorUiSubsystem::Initialize(SubsystemContext& /*ctx*/)
 {
+	RegisterDefaultDetailsDrawers();
 	return MakeOk();
 }
 
@@ -54,8 +56,10 @@ void EditorUiSubsystem::Tick(SubsystemContext& ctx, float /*deltaSeconds*/)
 	const SessionServices* session = engine != nullptr ? &engine->GetSession() : nullptr;
 	const bool editable = session != nullptr && session->mode == SessionMode::Editor;
 	const World* world = worldServices != nullptr ? worldServices->world : nullptr;
+	SceneDocumentSubsystem* sceneDocument = SubsystemRegistry::FindCurrent<SceneDocumentSubsystem>();
+	const SceneDocument* document = sceneDocument != nullptr ? sceneDocument->GetPublishedDocument() : nullptr;
 	DrawOutliner(world, &m_selection);
-	DrawDetails(worldServices != nullptr ? worldServices->world : nullptr, &m_selection, editable);
+	DrawDetails(worldServices != nullptr ? worldServices->world : nullptr, &m_selection, document, editable);
 }
 
 void EditorUiSubsystem::Shutdown(SubsystemContext& /*ctx*/)

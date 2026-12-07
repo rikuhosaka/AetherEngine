@@ -3,9 +3,9 @@
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/RHI/Common/RHIResource.h"
+#include "Runtime/RHI/Interface/RHIBindlessTextureAllocator.h"
 #include "Runtime/RHI/Interface/RHICommandList.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
-#include "Runtime/RHI/Interface/RHIDescriptorAllocator.h"
 #include "Runtime/RHI/Interface/RHIUploadBuffer.h"
 #include "Runtime/RHI/Interface/RHITexture.h"
 #include "Runtime/AssetData/TextureData.h"
@@ -164,9 +164,9 @@ void WriteMipToUploadBuffer(
 }
 } // namespace
 
-TextureUpload::TextureUpload(RHIDevice* device, RHIDescriptorAllocator* descriptorAllocator)
+TextureUpload::TextureUpload(RHIDevice* device, RHIBindlessTextureAllocator* bindlessTextures)
 	: m_device(device)
-	, m_descriptorAllocator(descriptorAllocator)
+	, m_bindlessTextures(bindlessTextures)
 {
 }
 
@@ -278,18 +278,27 @@ Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 
 	commandList->ResourceBarrier(texture->resource.get(), ERHIResourceState::PixelShaderResource);
 
-	if (m_descriptorAllocator != nullptr)
+	if (!desc.cubeMap)
 	{
-		auto srvResult = m_device->CreateShaderResourceView(texture->resource.get(), m_descriptorAllocator);
-		if (srvResult)
+		if (m_bindlessTextures == nullptr)
 		{
-			texture->srv = srvResult.value;
-			texture->srvValid = texture->srv.gpu.ptr != 0;
+			return FailRuntime<std::unique_ptr<Texture>>(
+				LogCategory::Renderer,
+				ErrorCode::InvalidArgument,
+				"Texture upload requires a bindless texture allocator");
 		}
-		else
+
+		const uint32_t bindlessIndex = m_bindlessTextures->Allocate(texture->resource.get());
+		if (bindlessIndex == UINT32_MAX)
 		{
-			LogResult(srvResult, LogCategory::Renderer);
+			return FailRuntime<std::unique_ptr<Texture>>(
+				LogCategory::Renderer,
+				ErrorCode::ResourceCreationFailed,
+				"Failed to allocate a bindless texture descriptor");
 		}
+
+		texture->bindlessAllocator = m_bindlessTextures;
+		texture->bindlessIndex = bindlessIndex;
 	}
 
 	return MakeOk(std::move(texture));

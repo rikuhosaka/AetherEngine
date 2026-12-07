@@ -2,6 +2,8 @@
 
 #include "Runtime/RHI/Common/RHIRootSignatureLayout.h"
 
+inline constexpr uint32_t kBindlessTextureRootParameter = 5;
+
 inline void AppendStandardRootParameters(RHIRootSignatureLayout& layout)
 {
 	const auto addTable = [&](
@@ -23,11 +25,34 @@ inline void AppendStandardRootParameters(RHIRootSignatureLayout& layout)
 		layout.parameters.push_back(std::move(parameter));
 	};
 
-	addTable(RHIRootParamType::CBV, 0, 1);
-	addTable(RHIRootParamType::CBV, 1, 1);
-	addTable(RHIRootParamType::CBV, 2, 1);
+	const auto addRootCbv = [&](std::uint32_t shaderRegister)
+	{
+		RHIRootParameterDesc parameter{};
+		parameter.kind = RHIRootParameterKind::RootCBV;
+		parameter.visibility = RHIShaderVisibility::All;
+		parameter.descriptor.type = RHIRootParamType::CBV;
+		parameter.descriptor.shaderRegister = shaderRegister;
+		parameter.descriptor.space = 0;
+		layout.parameters.push_back(std::move(parameter));
+	};
+
+	addRootCbv(0);
+	addRootCbv(1);
+	addRootCbv(2);
 	addTable(RHIRootParamType::SRV, 0, 16);
 	addTable(RHIRootParamType::UAV, 0, 8);
+
+	RHIRootParameterDesc bindless{};
+	bindless.kind = RHIRootParameterKind::DescriptorTable;
+	bindless.visibility = RHIShaderVisibility::All;
+	RHIRootDescriptorRange bindlessRange{};
+	bindlessRange.type = RHIRootParamType::SRV;
+	bindlessRange.baseRegister = 0;
+	bindlessRange.space = 1;
+	bindlessRange.offset = 0;
+	bindlessRange.unbounded = true;
+	bindless.ranges.push_back(bindlessRange);
+	layout.parameters.push_back(std::move(bindless));
 
 	RHIRootStaticSampler sampler{};
 	sampler.shaderRegister = 0;

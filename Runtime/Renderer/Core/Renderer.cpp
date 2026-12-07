@@ -19,13 +19,13 @@ Renderer::~Renderer() = default;
 
 Result<void> Renderer::Initialize(
 	RHIDevice* device,
-	RHIDescriptorAllocator* descriptorAllocator,
+	RHIBindlessTextureAllocator* bindlessTextures,
 	const RendererConfig& config)
 {
-	if (device == nullptr || descriptorAllocator == nullptr)
+	if (device == nullptr || bindlessTextures == nullptr)
 	{
 		return FailInternal(LogCategory::Renderer, ErrorCode::InvalidArgument,
-			"Renderer requires a valid device and descriptor allocator");
+			"Renderer requires a valid device and bindless texture allocator");
 	}
 
 	auto shaderServicesResult = ShaderSystemServices::Create();
@@ -41,7 +41,7 @@ Result<void> Renderer::Initialize(
 
 	auto resourceServicesResult = RenderResourceServices::Create(
 		device,
-		descriptorAllocator,
+		bindlessTextures,
 		m_shaderServices.get(),
 		m_rootSignatureCache.get(),
 		m_pipelineStateCache.get(),

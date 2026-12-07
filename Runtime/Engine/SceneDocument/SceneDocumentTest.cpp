@@ -350,10 +350,99 @@ namespace
 	return MakeOk();
 }
 
+[[nodiscard]] Result<void> TestLightOnlyEntities()
+{
+	const char* lightSceneJson =
+		R"({"version":1,"entities":[)"
+		R"({"id":1,"name":"Sun","parent":null,"transform":{"position":[0,10,0],"rotation":[0,0,0,1],"scale":[1,1,1]},"light":{"type":"directional","color":[1,0.95,0.9],"intensity":2.0,"castShadow":true,"enabled":true}},)"
+		R"({"id":2,"name":"Lamp","parent":null,"transform":{"position":[2,3,4],"rotation":[0,0,0,1],"scale":[1,1,1]},"light":{"type":"point","color":[1,0.6,0.2],"intensity":5.0,"range":12.5,"castShadow":false,"enabled":true}},)"
+		R"({"id":3,"name":"Flashlight","parent":null,"transform":{"position":[-1,2,0],"rotation":[0,0,0,1],"scale":[1,1,1]},"light":{"type":"spot","color":[0.7,0.8,1],"intensity":8.0,"range":20.0,"innerConeAngle":10.0,"outerConeAngle":25.0,"castShadow":false,"enabled":false}})"
+		R"(]})";
+
+	const Result<SceneDocument> parsed = ReadSceneDocument(lightSceneJson);
+	if (!parsed || parsed.value.entities.size() != 3
+		|| parsed.value.world[0].hasRenderable || parsed.value.world[1].hasRenderable || parsed.value.world[2].hasRenderable
+		|| !parsed.value.entities[0].light.has_value() || parsed.value.entities[0].light->type != LightType::Directional
+		|| !parsed.value.entities[1].light.has_value() || parsed.value.entities[1].light->type != LightType::Point
+		|| !IsNearlyEqual(parsed.value.entities[1].light->range, 12.5f)
+		|| !parsed.value.entities[2].light.has_value() || parsed.value.entities[2].light->type != LightType::Spot
+		|| !IsNearlyEqual(parsed.value.entities[2].light->innerConeAngleDegrees, 10.0f)
+		|| !IsNearlyEqual(parsed.value.entities[2].light->outerConeAngleDegrees, 25.0f)
+		|| parsed.value.entities[2].light->enabled)
+	{
+		return FailRuntime(
+			LogCategory::ECS,
+			ErrorCode::InvalidArgument,
+			"Light-only entities should parse directional, point, and spot lights");
+	}
+
+	const Result<std::string> written = WriteSceneDocument(parsed.value);
+	const Result<SceneDocument> readBack = written
+		? ReadSceneDocument(written.value)
+		: MakeFail<SceneDocument>(written.error.code, written.error.message);
+	if (!written || !readBack || readBack.value.entities.size() != 3
+		|| readBack.value.world[1].hasRenderable
+		|| !readBack.value.entities[2].light.has_value()
+		|| readBack.value.entities[2].light->type != LightType::Spot)
+	{
+		return FailRuntime(
+			LogCategory::ECS,
+			ErrorCode::InvalidArgument,
+			"Light-only entities should round-trip through WriteSceneDocument");
+	}
+
+	World world{};
+	const Result<std::vector<WorldDocumentBinding>> instantiated = InstantiateScene(
+		world,
+		readBack.value,
+		{},
+		SceneRenderResources{});
+	const WorldDocumentBinding* sunBinding = instantiated ? FindBinding(instantiated.value, 1) : nullptr;
+	const WorldDocumentBinding* lampBinding = instantiated ? FindBinding(instantiated.value, 2) : nullptr;
+	const WorldDocumentBinding* spotBinding = instantiated ? FindBinding(instantiated.value, 3) : nullptr;
+	const LightComponent* sunLight = sunBinding == nullptr ? nullptr : world.Get<LightComponent>(sunBinding->entity);
+	const LightComponent* lampLight = lampBinding == nullptr ? nullptr : world.Get<LightComponent>(lampBinding->entity);
+	const LightComponent* spotLight = spotBinding == nullptr ? nullptr : world.Get<LightComponent>(spotBinding->entity);
+	if (!instantiated || sunLight == nullptr || lampLight == nullptr || spotLight == nullptr
+		|| world.Get<Renderable>(sunBinding->entity) != nullptr
+		|| world.Get<Renderable>(lampBinding->entity) != nullptr
+		|| world.Get<Renderable>(spotBinding->entity) != nullptr
+		|| sunLight->type != LightType::Directional || !sunLight->castShadow
+		|| lampLight->type != LightType::Point || !IsNearlyEqual(lampLight->range, 12.5f)
+		|| spotLight->type != LightType::Spot || spotLight->enabled)
+	{
+		return FailRuntime(
+			LogCategory::ECS,
+			ErrorCode::InvalidArgument,
+			"InstantiateScene should spawn light-only entities without renderables");
+	}
+
+	const char* emptyEntity =
+		R"({"version":1,"entities":[{"id":1,"name":"Empty","parent":null,"transform":{"position":[0,0,0],"rotation":[0,0,0,1],"scale":[1,1,1]}}]})";
+	const char* badLightType =
+		R"({"version":1,"entities":[{"id":1,"name":"Bad","parent":null,"transform":{"position":[0,0,0],"rotation":[0,0,0,1],"scale":[1,1,1]},"light":{"type":"area","color":[1,1,1],"intensity":1.0}}]})";
+	const char* badSpotAngles =
+		R"({"version":1,"entities":[{"id":1,"name":"BadSpot","parent":null,"transform":{"position":[0,0,0],"rotation":[0,0,0,1],"scale":[1,1,1]},"light":{"type":"spot","color":[1,1,1],"intensity":1.0,"innerConeAngle":40.0,"outerConeAngle":20.0}}]})";
+	if (ReadSceneDocument(emptyEntity) || ReadSceneDocument(badLightType) || ReadSceneDocument(badSpotAngles))
+	{
+		return FailRuntime(
+			LogCategory::ECS,
+			ErrorCode::InvalidArgument,
+			"Invalid light or empty entities should be rejected");
+	}
+
+	return MakeOk();
+}
+
 } // namespace
 
 Result<void> RunSceneDocumentLoadTests(const std::filesystem::path& assetsRoot)
 {
+	if (auto lightOnly = TestLightOnlyEntities(); !lightOnly)
+	{
+		return lightOnly;
+	}
+
 	if (auto written = TestWriteScene(); !written)
 	{
 		return written;

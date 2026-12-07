@@ -310,28 +310,14 @@ bool PrefilterPass::DispatchMips(
 			: static_cast<float>(mip) / static_cast<float>(mipCount - 1);
 
 		RHIUploadAllocation allocation = frameContext.uploadBuffer->Allocate(kConstantBufferBytes, kConstantBufferBytes);
-		if (allocation.cpuAddress == nullptr)
+		if (allocation.cpuAddress == nullptr || allocation.gpuVirtualAddress == 0)
 		{
 			LOG_ERROR(LogCategory::Renderer, "Failed to allocate prefilter constants");
 			return false;
 		}
 		std::memset(allocation.cpuAddress, 0, kConstantBufferBytes);
 		std::memcpy(allocation.cpuAddress, &constants, sizeof(constants));
-
-		const uint32_t constantDescriptor = frameContext.transientDescriptors->Allocate();
-		if (constantDescriptor == UINT32_MAX)
-		{
-			LOG_ERROR(LogCategory::Renderer, "Failed to allocate a prefilter constant buffer view");
-			return false;
-		}
-		m_device->WriteConstantBufferView(
-			frameContext.uploadBuffer,
-			allocation.offset,
-			kConstantBufferBytes,
-			frameContext.transientDescriptors->GetCpuHandle(constantDescriptor));
-		commandList->SetComputeRootDescriptorTable(
-			m_cbvRootParameter,
-			frameContext.transientDescriptors->GetGpuHandle(constantDescriptor).ptr);
+		commandList->SetComputeRootConstantBufferView(m_cbvRootParameter, allocation.gpuVirtualAddress);
 
 		if (!bindTable(uavTable, true, mip))
 		{
@@ -472,6 +458,9 @@ bool PrefilterPass::EnsureReady()
 	DescriptorTableBinding srvBinding{};
 	DescriptorTableBinding uavBinding{};
 	if (constantBinding == nullptr
+		|| constantBinding->RootParameterIndex >= rootSignatureLayout.parameters.size()
+		|| rootSignatureLayout.parameters[constantBinding->RootParameterIndex].kind
+			!= RHIRootParameterKind::RootCBV
 		|| !ReadDescriptorTableBinding(
 			rootSignatureLayout,
 			bindingSlotsResult.value,

@@ -2,6 +2,7 @@
 
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Core/Log/Result.h"
+#include "Runtime/Renderer/Pipeline/BindlessTextureTable.h"
 #include "Runtime/Renderer/Pipeline/GraphicsRootSignature.h"
 #include "Runtime/Renderer/Pipeline/PipelineStateCache.h"
 #include "Runtime/Renderer/Pipeline/RootSignatureCache.h"
@@ -135,6 +136,39 @@ bool ReadTableBinding(
 
 	return false;
 }
+
+bool ReadRootConstantBuffer(
+	const RHIRootSignatureLayout& layout,
+	const std::vector<ShaderRootBindingSlot>& slots,
+	uint32_t shaderRegister,
+	uint32_t& rootParameter)
+{
+	for (const ShaderRootBindingSlot& slot : slots)
+	{
+		if (slot.IsRootConstants
+			|| slot.RootType != RHIRootParamType::CBV
+			|| slot.Register != shaderRegister
+			|| slot.Space != 0)
+		{
+			continue;
+		}
+		if (slot.RootParameterIndex >= layout.parameters.size())
+		{
+			return false;
+		}
+
+		const RHIRootParameterDesc& parameter = layout.parameters[slot.RootParameterIndex];
+		if (parameter.kind != RHIRootParameterKind::RootCBV)
+		{
+			return false;
+		}
+
+		rootParameter = slot.RootParameterIndex;
+		return true;
+	}
+
+	return false;
+}
 } // namespace
 
 void SkyboxPass::Configure(
@@ -180,29 +214,16 @@ void SkyboxPass::Execute(
 	commandList->SetTransientDescriptorHeap(frameContext.transientDescriptors);
 	commandList->SetPipelineState(m_pipelineState);
 	commandList->SetRootSignature(m_rootSignature);
+	BindBindlessTextureTable(commandList, frameContext.bindlessTextures);
 
 	RHIUploadAllocation allocation = frameContext.uploadBuffer->Allocate(sizeof(FrameConstants), 256);
-	if (allocation.cpuAddress == nullptr)
+	if (allocation.cpuAddress == nullptr || allocation.gpuVirtualAddress == 0)
 	{
 		LOG_ERROR(LogCategory::Renderer, "Failed to allocate skybox frame constants");
 		return;
 	}
 	std::memcpy(allocation.cpuAddress, &frameConstants, sizeof(FrameConstants));
-
-	const uint32_t frameDescriptor = frameContext.transientDescriptors->Allocate();
-	if (frameDescriptor == UINT32_MAX)
-	{
-		LOG_ERROR(LogCategory::Renderer, "Failed to allocate a skybox constant buffer view");
-		return;
-	}
-	m_device->WriteConstantBufferView(
-		frameContext.uploadBuffer,
-		allocation.offset,
-		static_cast<uint32_t>(sizeof(FrameConstants)),
-		frameContext.transientDescriptors->GetCpuHandle(frameDescriptor));
-	commandList->SetGraphicsRootDescriptorTable(
-		m_frameRootParameter,
-		frameContext.transientDescriptors->GetGpuHandle(frameDescriptor).ptr);
+	commandList->SetGraphicsRootConstantBufferView(m_frameRootParameter, allocation.gpuVirtualAddress);
 
 	uint32_t firstDescriptorIndex = UINT32_MAX;
 	for (uint32_t element = 0; element < m_srvTableCount; ++element)
@@ -327,18 +348,11 @@ bool SkyboxPass::EnsureReady()
 		return false;
 	}
 
-	uint32_t frameTableCount = 0;
-	uint32_t frameTableOffset = 0;
-	if (!ReadTableBinding(
+	if (!ReadRootConstantBuffer(
 			rootSignatureLayout,
 			bindingSlotsResult.value,
-			RHIRootParamType::CBV,
 			0,
-			m_frameRootParameter,
-			frameTableCount,
-			frameTableOffset)
-		|| frameTableCount != 1
-		|| frameTableOffset != 0
+			m_frameRootParameter)
 		|| !ReadTableBinding(
 			rootSignatureLayout,
 			bindingSlotsResult.value,

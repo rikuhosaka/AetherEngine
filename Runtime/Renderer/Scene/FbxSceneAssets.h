@@ -22,10 +22,15 @@ struct LitMaterialConstants
 	float tint[4]{ 1.0f, 1.0f, 1.0f, 1.0f };
 	float shininess = 32.0f;
 	float pad[3]{};
+	uint32_t albedoIndex = 0;
+	uint32_t normalIndex = 0;
+	uint32_t roughnessIndex = 0;
+	uint32_t metallicIndex = 0;
 };
 
-static_assert(sizeof(LitMaterialConstants) == 32);
+static_assert(sizeof(LitMaterialConstants) == 48);
 static_assert(offsetof(LitMaterialConstants, shininess) == 16);
+static_assert(offsetof(LitMaterialConstants, albedoIndex) == 32);
 
 struct FbxNodeRecord
 {

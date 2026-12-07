@@ -141,7 +141,17 @@ namespace
 		std::uint32_t shaderRegister,
 		std::uint32_t space)
 	{
-		if (range.unbounded || range.type != type || range.space != space || range.count == 0)
+		if (range.type != type || range.space != space)
+		{
+			return false;
+		}
+
+		if (range.unbounded)
+		{
+			return shaderRegister >= range.baseRegister;
+		}
+
+		if (range.count == 0)
 		{
 			return false;
 		}
@@ -234,7 +244,16 @@ namespace
 					return std::format("Unknown shader resource binding '{}'.", binding.Name);
 				}
 
-				if (binding.Space != 0)
+				const bool unbounded =
+					binding.IsBindless || binding.BindCount == 0 || binding.BindCount == UINT32_MAX;
+
+				const bool bindlessTexture =
+					unbounded
+					&& binding.Space == 1
+					&& binding.Register == 0
+					&& ToRootParamType(binding.Type) == RHIRootParamType::SRV;
+
+				if (binding.Space != 0 && !bindlessTexture)
 				{
 					return std::format(
 						"Shader resource '{}' uses register space {}, which is not supported.",
@@ -242,12 +261,12 @@ namespace
 						binding.Space);
 				}
 
-				if (binding.IsBindless || binding.BindCount == UINT32_MAX)
+				if (unbounded && !bindlessTexture)
 				{
 					return std::format("Bindless shader resource '{}' is not supported.", binding.Name);
 				}
 
-				if (binding.BindCount != 1)
+				if (!bindlessTexture && binding.BindCount != 1)
 				{
 					return std::format(
 						"Shader resource '{}' has bind count {}, which is not supported.",
@@ -273,7 +292,7 @@ namespace
 					mergedBinding.Register = binding.Register;
 					mergedBinding.Space = binding.Space;
 					mergedBinding.BindCount = 1;
-					mergedBinding.Unbounded = binding.IsBindless;
+					mergedBinding.Unbounded = unbounded;
 					mergedBinding.StageVisibility = bindingVisibility;
 					bindingIndexByKey.emplace(key, merged.size());
 					merged.push_back(std::move(mergedBinding));

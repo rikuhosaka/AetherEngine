@@ -5,8 +5,6 @@
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Renderer/Scene/RenderConstantsLayout.h"
 #include "Runtime/RHI/Interface/RHICommandList.h"
-#include "Runtime/RHI/Interface/RHIDevice.h"
-#include "Runtime/RHI/Interface/RHITransientDescriptorAllocator.h"
 #include "Runtime/RHI/Interface/RHIUploadBuffer.h"
 
 #include <cstring>
@@ -40,7 +38,6 @@ namespace
 }
 
 [[nodiscard]] bool BindConstantBufferAtRegister(
-	RHIDevice* device,
 	FrameContext& frameContext,
 	RHICommandList* commandList,
 	const Material& material,
@@ -49,15 +46,15 @@ namespace
 	const void* data,
 	size_t dataSize)
 {
-	if (device == nullptr || commandList == nullptr || data == nullptr || dataSize == 0)
+	if (commandList == nullptr || data == nullptr || dataSize == 0)
 	{
 		LOG_FATAL(LogCategory::Renderer, "Pass constant bind called with invalid arguments");
 		return false;
 	}
 
-	if (frameContext.transientDescriptors == nullptr || frameContext.uploadBuffer == nullptr)
+	if (frameContext.uploadBuffer == nullptr)
 	{
-		LOG_FATAL(LogCategory::Renderer, "Pass constant bind requires transient descriptors and upload buffer");
+		LOG_FATAL(LogCategory::Renderer, "Pass constant bind requires an upload buffer");
 		return false;
 	}
 
@@ -67,32 +64,25 @@ namespace
 		return false;
 	}
 
-	const uint32_t descriptorIndex = frameContext.transientDescriptors->Allocate();
-	if (descriptorIndex == UINT32_MAX)
+	if (bindingSlot->RootParameterIndex >= material.rootSignatureLayout.parameters.size()
+		|| material.rootSignatureLayout.parameters[bindingSlot->RootParameterIndex].kind
+			!= RHIRootParameterKind::RootCBV)
 	{
-		LOG_ERROR(LogCategory::RHI, "Transient descriptor allocation failed during pass constant bind");
+		LOG_ERROR(LogCategory::Renderer, "Pass constant buffer is not a root CBV");
 		return false;
 	}
 
 	RHIUploadAllocation allocation = frameContext.uploadBuffer->Allocate(dataSize, 256);
-	if (allocation.cpuAddress == nullptr)
+	if (allocation.cpuAddress == nullptr || allocation.gpuVirtualAddress == 0)
 	{
 		LOG_ERROR(LogCategory::RHI, "Upload buffer allocation failed during pass constant bind");
 		return false;
 	}
 
 	std::memcpy(allocation.cpuAddress, data, dataSize);
-
-	const CpuDescHandle cpuHandle = frameContext.transientDescriptors->GetCpuHandle(descriptorIndex);
-	const GpuDescHandle gpuHandle = frameContext.transientDescriptors->GetGpuHandle(descriptorIndex);
-
-	device->WriteConstantBufferView(
-		frameContext.uploadBuffer,
-		allocation.offset,
-		static_cast<uint32_t>(dataSize),
-		cpuHandle);
-
-	commandList->SetGraphicsRootDescriptorTable(bindingSlot->RootParameterIndex, gpuHandle.ptr);
+	commandList->SetGraphicsRootConstantBufferView(
+		bindingSlot->RootParameterIndex,
+		allocation.gpuVirtualAddress);
 	return true;
 }
 } // namespace
@@ -108,16 +98,13 @@ bool FrameConstantsBinder::Bind(
 	const Material& material,
 	const FrameConstants& constants) const
 {
-	if (commandList == nullptr)
+	if (m_device == nullptr || commandList == nullptr)
 	{
 		LOG_FATAL(LogCategory::Renderer, "FrameConstantsBinder::Bind called with null command list");
 		return false;
 	}
 
-	commandList->SetTransientDescriptorHeap(frameContext.transientDescriptors);
-
 	return BindConstantBufferAtRegister(
-		m_device,
 		frameContext,
 		commandList,
 		material,
@@ -138,16 +125,13 @@ bool ObjectConstantsBinder::Bind(
 	const Material& material,
 	const ObjectConstants& constants) const
 {
-	if (commandList == nullptr)
+	if (m_device == nullptr || commandList == nullptr)
 	{
 		LOG_FATAL(LogCategory::Renderer, "ObjectConstantsBinder::Bind called with null command list");
 		return false;
 	}
 
-	commandList->SetTransientDescriptorHeap(frameContext.transientDescriptors);
-
 	return BindConstantBufferAtRegister(
-		m_device,
 		frameContext,
 		commandList,
 		material,

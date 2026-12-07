@@ -268,6 +268,56 @@ std::vector<std::vector<std::byte>> BuildConstantBuffers(
 	return constantBuffers;
 }
 
+uint32_t BindlessTextureIndex(
+	TextureSystemServices& textureServices,
+	TextureHandle handle,
+	TextureHandle placeholder)
+{
+	const TextureHandle resolved = handle.IsValid() ? handle : placeholder;
+	const Texture* texture = textureServices.GetTexture(resolved);
+	if (texture == nullptr)
+	{
+		return 0;
+	}
+	return texture->bindlessIndex;
+}
+
+void WriteBindlessTextureIndices(
+	const Material& material,
+	std::vector<std::vector<std::byte>>& constantBuffers,
+	TextureSystemServices& textureServices,
+	const StoredMaterialParameterOverrides& overrides,
+	TextureHandle albedoPlaceholder,
+	TextureHandle normalPlaceholder,
+	TextureHandle roughnessPlaceholder,
+	TextureHandle metallicPlaceholder)
+{
+	constexpr size_t kIndexOffset = 32;
+	constexpr size_t kIndexBytes = sizeof(uint32_t) * 4;
+	for (size_t layoutIndex = 0;
+		layoutIndex < material.constantLayout.size() && layoutIndex < constantBuffers.size();
+		++layoutIndex)
+	{
+		const ShaderConstantBuffer& layout = material.constantLayout[layoutIndex];
+		if (layout.Register != RenderRegisters::MaterialConstants || layout.Space != 0)
+		{
+			continue;
+		}
+
+		std::vector<std::byte>& constants = constantBuffers[layoutIndex];
+		if (constants.size() < kIndexOffset + kIndexBytes)
+		{
+			continue;
+		}
+
+		uint32_t* indices = reinterpret_cast<uint32_t*>(constants.data() + kIndexOffset);
+		indices[0] = BindlessTextureIndex(textureServices, overrides.baseColor, albedoPlaceholder);
+		indices[1] = BindlessTextureIndex(textureServices, overrides.normal, normalPlaceholder);
+		indices[2] = BindlessTextureIndex(textureServices, overrides.roughness, roughnessPlaceholder);
+		indices[3] = BindlessTextureIndex(textureServices, overrides.metallic, metallicPlaceholder);
+	}
+}
+
 bool ParameterBlocksEqual(
 	std::span<const StoredMaterialParameterBlock> left,
 	std::span<const StoredMaterialParameterBlock> right)
@@ -349,6 +399,7 @@ void RenderScene::BeginFrame()
 	m_snapshot.objectConstants.clear();
 	m_snapshot.hasView = false;
 	m_snapshot.hasLighting = false;
+	m_snapshot.hasShadowLight = false;
 }
 
 void RenderScene::Build(
@@ -369,6 +420,15 @@ void RenderScene::Build(
 	m_snapshot.hasView = true;
 	m_snapshot.hasLighting = true;
 	BuildFrameConstants(m_snapshot.view, m_snapshot.lighting, m_snapshot.frameConstants);
+	m_snapshot.hasShadowLight = false;
+	for (uint32_t lightIndex = 0; lightIndex < m_snapshot.frameConstants.lightCount; ++lightIndex)
+	{
+		if (m_snapshot.frameConstants.lights[lightIndex].spotAndShadow[2] >= 0.0f)
+		{
+			m_snapshot.hasShadowLight = true;
+			break;
+		}
+	}
 
 	std::string placeholderError;
 	if (!m_placeholders.EnsureInitialized(
@@ -443,8 +503,17 @@ void RenderScene::Build(
 			placeholders.specularTexture,
 			placeholders.roughnessTexture,
 			placeholders.metallicTexture);
-		const std::vector<std::vector<std::byte>> resolvedConstants =
+		std::vector<std::vector<std::byte>> resolvedConstants =
 			BuildConstantBuffers(*material, object.overrides);
+		WriteBindlessTextureIndices(
+			*material,
+			resolvedConstants,
+			textureServices,
+			object.overrides,
+			placeholders.texture,
+			placeholders.normalTexture,
+			placeholders.roughnessTexture,
+			placeholders.metallicTexture);
 
 		const MaterialInstanceHandle instanceHandle = ResolveMaterialInstance(
 			object.objectId,

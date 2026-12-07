@@ -274,28 +274,14 @@ bool ComputePass::Execute(
 	IrradianceMapConstants constants{};
 	constexpr uint32_t kConstantBufferBytes = 256;
 	RHIUploadAllocation allocation = frameContext.uploadBuffer->Allocate(kConstantBufferBytes, kConstantBufferBytes);
-	if (allocation.cpuAddress == nullptr)
+	if (allocation.cpuAddress == nullptr || allocation.gpuVirtualAddress == 0)
 	{
 		LOG_ERROR(LogCategory::Renderer, "Failed to allocate irradiance map constants");
 		return false;
 	}
 	std::memset(allocation.cpuAddress, 0, kConstantBufferBytes);
 	std::memcpy(allocation.cpuAddress, &constants, sizeof(constants));
-
-	const uint32_t constantDescriptor = frameContext.transientDescriptors->Allocate();
-	if (constantDescriptor == UINT32_MAX)
-	{
-		LOG_ERROR(LogCategory::Renderer, "Failed to allocate an irradiance constant buffer view");
-		return false;
-	}
-	m_device->WriteConstantBufferView(
-		frameContext.uploadBuffer,
-		allocation.offset,
-		kConstantBufferBytes,
-		frameContext.transientDescriptors->GetCpuHandle(constantDescriptor));
-	commandList->SetComputeRootDescriptorTable(
-		m_cbvRootParameter,
-		frameContext.transientDescriptors->GetGpuHandle(constantDescriptor).ptr);
+	commandList->SetComputeRootConstantBufferView(m_cbvRootParameter, allocation.gpuVirtualAddress);
 
 	commandList->Dispatch(
 		ThreadGroupCount(m_output->GetWidth(), kThreadGroupX),
@@ -429,6 +415,9 @@ bool ComputePass::EnsureReady()
 	DescriptorTableBinding srvBinding{};
 	DescriptorTableBinding uavBinding{};
 	if (constantBinding == nullptr
+		|| constantBinding->RootParameterIndex >= rootSignatureLayout.parameters.size()
+		|| rootSignatureLayout.parameters[constantBinding->RootParameterIndex].kind
+			!= RHIRootParameterKind::RootCBV
 		|| !ReadDescriptorTableBinding(
 			rootSignatureLayout,
 			bindingSlotsResult.value,

@@ -13,7 +13,21 @@
 
 namespace
 {
-void BuildLighting(const World& world, ExtractedLighting& outLighting)
+[[nodiscard]] RenderLightType ToRenderLightType(LightType type)
+{
+	switch (type)
+	{
+	case LightType::Point:
+		return RenderLightType::Point;
+	case LightType::Spot:
+		return RenderLightType::Spot;
+	case LightType::Directional:
+	default:
+		return RenderLightType::Directional;
+	}
+}
+
+void BuildLighting(const World& world, std::span<const RenderPose> poses, ExtractedLighting& outLighting)
 {
 	const LightingSettings& settings = world.GetLighting();
 	outLighting = ExtractedLighting{};
@@ -21,41 +35,66 @@ void BuildLighting(const World& world, ExtractedLighting& outLighting)
 	outLighting.ambientColor[1] = settings.ambientColor[1];
 	outLighting.ambientColor[2] = settings.ambientColor[2];
 	outLighting.ambientIntensity = settings.ambientIntensity;
-	outLighting.mainLightColor[0] = settings.mainLightColor[0];
-	outLighting.mainLightColor[1] = settings.mainLightColor[1];
-	outLighting.mainLightColor[2] = settings.mainLightColor[2];
-	outLighting.mainLightIntensity = settings.mainLightIntensity;
-	outLighting.mainLightDirection[0] = settings.mainLightDirection[0];
-	outLighting.mainLightDirection[1] = settings.mainLightDirection[1];
-	outLighting.mainLightDirection[2] = settings.mainLightDirection[2];
 
-	const LightComponent* light = nullptr;
-	EntityId lightEntity{};
-	world.ForEach<LightComponent>([&light, &lightEntity](EntityId id, const LightComponent& component) {
-		if (light == nullptr)
+	bool hasLightComponent = false;
+	world.ForEach<LightComponent>([&](EntityId id, const LightComponent& component) {
+		hasLightComponent = true;
+		if (!component.enabled)
 		{
-			light = &component;
-			lightEntity = id;
+			return;
 		}
+
+		ExtractedLight extracted{};
+		extracted.type = ToRenderLightType(component.type);
+		extracted.color[0] = component.color[0];
+		extracted.color[1] = component.color[1];
+		extracted.color[2] = component.color[2];
+		extracted.intensity = component.intensity;
+		extracted.range = component.range;
+		extracted.innerConeAngleDegrees = component.innerConeAngleDegrees;
+		extracted.outerConeAngleDegrees = component.outerConeAngleDegrees;
+		extracted.castShadow = component.type == LightType::Directional && component.castShadow;
+
+		const DirectX::XMMATRIX worldMatrix = world.GetWorldMatrix(id, poses);
+		DirectX::XMFLOAT3 position{};
+		DirectX::XMStoreFloat3(
+			&position,
+			DirectX::XMVector3TransformCoord(DirectX::XMVectorZero(), worldMatrix));
+		extracted.position[0] = position.x;
+		extracted.position[1] = position.y;
+		extracted.position[2] = position.z;
+
+		const DirectX::XMVECTOR transformedForward = DirectX::XMVector3TransformNormal(
+			DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f),
+			worldMatrix);
+		const float forwardLengthSq = DirectX::XMVectorGetX(
+			DirectX::XMVector3LengthSq(transformedForward));
+		const DirectX::XMVECTOR forward = forwardLengthSq > 1e-8f
+			? DirectX::XMVector3Normalize(transformedForward)
+			: DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f);
+		DirectX::XMFLOAT3 direction{};
+		DirectX::XMStoreFloat3(&direction, forward);
+		extracted.direction[0] = direction.x;
+		extracted.direction[1] = direction.y;
+		extracted.direction[2] = direction.z;
+
+		outLighting.lights.push_back(extracted);
 	});
-	if (light == nullptr)
+
+	if (!hasLightComponent)
 	{
-		return;
+		ExtractedLight fallback{};
+		fallback.type = RenderLightType::Directional;
+		fallback.color[0] = settings.mainLightColor[0];
+		fallback.color[1] = settings.mainLightColor[1];
+		fallback.color[2] = settings.mainLightColor[2];
+		fallback.intensity = settings.mainLightIntensity;
+		fallback.direction[0] = settings.mainLightDirection[0];
+		fallback.direction[1] = settings.mainLightDirection[1];
+		fallback.direction[2] = settings.mainLightDirection[2];
+		fallback.castShadow = true;
+		outLighting.lights.push_back(fallback);
 	}
-
-	outLighting.mainLightColor[0] = light->color[0];
-	outLighting.mainLightColor[1] = light->color[1];
-	outLighting.mainLightColor[2] = light->color[2];
-	outLighting.mainLightIntensity = light->intensity;
-
-	const DirectX::XMVECTOR forward = DirectX::XMVector3Normalize(DirectX::XMVector3TransformNormal(
-		DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f),
-		world.GetWorldMatrix(lightEntity)));
-	DirectX::XMFLOAT3 direction{};
-	DirectX::XMStoreFloat3(&direction, forward);
-	outLighting.mainLightDirection[0] = direction.x;
-	outLighting.mainLightDirection[1] = direction.y;
-	outLighting.mainLightDirection[2] = direction.z;
 }
 
 ExtractedObjectSnapshot MakeExtractedObject(
@@ -106,7 +145,7 @@ void BuildRenderFrame(
 		BuildExtractedView(camera.state, viewportWidth, viewportHeight, out.view);
 	}
 
-	BuildLighting(world, out.lighting);
+	BuildLighting(world, poses, out.lighting);
 
 	world.ForEach<Renderable>([&world, &out, poses](EntityId id, const Renderable& renderable) {
 		out.objects.push_back(MakeExtractedObject(world, id, renderable, poses));

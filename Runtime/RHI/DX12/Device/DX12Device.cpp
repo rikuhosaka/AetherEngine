@@ -16,6 +16,7 @@
 #include "Runtime/RHI/DX12/Resource/ResourceImpl.h"
 #include "Runtime/RHI/DX12/Descriptor/DX12DescriptorAllocator.h"
 #include "Runtime/RHI/DX12/Descriptor/DX12TransientDescriptorAllocator.h"
+#include "Runtime/RHI/DX12/Descriptor/DX12BindlessTextureAllocator.h"
 #include "Runtime/RHI/DX12/Descriptor/DX12DSVAllocator.h"
 #include "Runtime/RHI/DX12/Descriptor/DX12RTVAllocator.h"
 #include "Runtime/RHI/DX12/Pipeline/DX12RootSignature.h"
@@ -690,6 +691,15 @@ Result<std::unique_ptr<RHITransientDescriptorAllocator>> DX12Device::CreateTrans
 {
 	return CastResourceResult<RHITransientDescriptorAllocator, DX12TransientDescriptorAllocator>(
 		DX12TransientDescriptorAllocator::Create(numDescriptors, this));
+}
+
+Result<std::unique_ptr<RHIBindlessTextureAllocator>> DX12Device::CreateBindlessTextureAllocator(
+	uint32_t persistentCount,
+	uint32_t transientCountPerFrame,
+	uint32_t frameCount)
+{
+	return CastResourceResult<RHIBindlessTextureAllocator, DX12BindlessTextureAllocator>(
+		DX12BindlessTextureAllocator::Create(this, persistentCount, transientCountPerFrame, frameCount));
 }
 
 Result<std::unique_ptr<RHIUploadBuffer>> DX12Device::CreateUploadBuffer(size_t capacityInBytes)

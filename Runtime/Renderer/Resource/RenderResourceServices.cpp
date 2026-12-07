@@ -2,7 +2,7 @@
 
 #include "Runtime/Renderer/Pipeline/PipelineStateCache.h"
 #include "Runtime/Renderer/Pipeline/RootSignatureCache.h"
-#include "Runtime/Renderer/ShaderSystem/ShaderSystemServices.h"
+#include "Runtime/RHI/Interface/RHIBindlessTextureAllocator.h"
 
 RenderResourceServices::RenderResourceServices(
 	std::unique_ptr<MeshSystemServices> meshServices,
@@ -16,7 +16,7 @@ RenderResourceServices::RenderResourceServices(
 
 Result<std::unique_ptr<RenderResourceServices>> RenderResourceServices::Create(
 	RHIDevice* device,
-	RHIDescriptorAllocator* descriptorAllocator,
+	RHIBindlessTextureAllocator* bindlessTextures,
 	ShaderSystemServices* shaderServices,
 	RootSignatureCache* rootSignatureCache,
 	PipelineStateCache* pipelineStateCache,
@@ -32,7 +32,7 @@ Result<std::unique_ptr<RenderResourceServices>> RenderResourceServices::Create(
 
 	auto textureServicesResult = TextureSystemServices::Create(
 		device,
-		descriptorAllocator);
+		bindlessTextures);
 	if (!textureServicesResult)
 	{
 		return MakeFail<std::unique_ptr<RenderResourceServices>>(

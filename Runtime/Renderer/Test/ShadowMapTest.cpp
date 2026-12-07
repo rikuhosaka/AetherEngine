@@ -125,9 +125,9 @@ Result<void> RunShadowMapTests()
 			"A point far outside the room should fall outside the shadow map");
 	}
 
-	lighting.mainLightDirection[0] = 0.0f;
-	lighting.mainLightDirection[1] = -1.0f;
-	lighting.mainLightDirection[2] = 0.0f;
+	lighting.lights[0].direction[0] = 0.0f;
+	lighting.lights[0].direction[1] = -1.0f;
+	lighting.lights[0].direction[2] = 0.0f;
 	BuildFrameConstants(view, lighting, constants);
 	if (auto overheadResult = ExpectInside(ProjectToShadowMap(constants, roomCenter),
 			"Room center should stay inside the shadow map for a straight-down light");

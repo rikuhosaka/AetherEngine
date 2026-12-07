@@ -178,7 +178,7 @@ void ShadowDepthPass::Execute(
 		static_cast<float>(kShadowMapSize));
 	commandList->RSSetScissorRects(0, 0, static_cast<int>(kShadowMapSize), static_cast<int>(kShadowMapSize));
 
-	if (EnsurePipeline() && snapshot.hasView && snapshot.hasLighting)
+	if (EnsurePipeline() && snapshot.hasView && snapshot.hasLighting && snapshot.hasShadowLight)
 	{
 		const FrameConstantsBinder frameBinder(m_device);
 		const ObjectConstantsBinder objectBinder(m_device);
@@ -187,45 +187,46 @@ void ShadowDepthPass::Execute(
 		commandList->SetRootSignature(m_rootSignature);
 		commandList->IASetPrimitiveTopology(kTriangleListTopology);
 
-		for (const RenderItem& item : snapshot.shadowItems)
+		if (!frameBinder.Bind(frameContext, commandList, m_material, snapshot.frameConstants))
 		{
-			Mesh* mesh = meshServices.GetMesh(item.mesh);
-			if (mesh == nullptr || mesh->layoutId != VertexLayoutId::Basic
-				|| mesh->vertexBuffer == nullptr || mesh->indexBuffer == nullptr)
+			LOG_ERROR(LogCategory::Renderer, "Failed to bind frame constants for shadow pass");
+		}
+		else
+		{
+			for (const RenderItem& item : snapshot.shadowItems)
 			{
-				continue;
+				Mesh* mesh = meshServices.GetMesh(item.mesh);
+				if (mesh == nullptr || mesh->layoutId != VertexLayoutId::Basic
+					|| mesh->vertexBuffer == nullptr || mesh->indexBuffer == nullptr)
+				{
+					continue;
+				}
+
+				if (item.submeshIndex >= mesh->submeshes.size()
+					|| item.objectConstantsIndex >= snapshot.objectConstants.size())
+				{
+					continue;
+				}
+
+				if (!objectBinder.Bind(
+						frameContext,
+						commandList,
+						m_material,
+						snapshot.objectConstants[item.objectConstantsIndex]))
+				{
+					LOG_ERROR(LogCategory::Renderer, "Failed to bind object constants for shadow item");
+					continue;
+				}
+
+				const RHIVertexBufferView vertexBuffers[] = {
+					RHIVertexBufferView::FromBuffer(mesh->vertexBuffer.get()),
+				};
+				commandList->IASetVertexBuffers(0, vertexBuffers);
+				commandList->IASetIndexBuffer(RHIIndexBufferView::FromBuffer(mesh->indexBuffer.get()));
+
+				const SubmeshRange& submesh = mesh->submeshes[item.submeshIndex];
+				commandList->DrawIndexedInstanced(submesh.indexCount, 1, submesh.indexStart, 0, 0);
 			}
-
-			if (item.submeshIndex >= mesh->submeshes.size()
-				|| item.objectConstantsIndex >= snapshot.objectConstants.size())
-			{
-				continue;
-			}
-
-			if (!frameBinder.Bind(frameContext, commandList, m_material, snapshot.frameConstants))
-			{
-				LOG_ERROR(LogCategory::Renderer, "Failed to bind frame constants for shadow item");
-				continue;
-			}
-
-			if (!objectBinder.Bind(
-					frameContext,
-					commandList,
-					m_material,
-					snapshot.objectConstants[item.objectConstantsIndex]))
-			{
-				LOG_ERROR(LogCategory::Renderer, "Failed to bind object constants for shadow item");
-				continue;
-			}
-
-			const RHIVertexBufferView vertexBuffers[] = {
-				RHIVertexBufferView::FromBuffer(mesh->vertexBuffer.get()),
-			};
-			commandList->IASetVertexBuffers(0, vertexBuffers);
-			commandList->IASetIndexBuffer(RHIIndexBufferView::FromBuffer(mesh->indexBuffer.get()));
-
-			const SubmeshRange& submesh = mesh->submeshes[item.submeshIndex];
-			commandList->DrawIndexedInstanced(submesh.indexCount, 1, submesh.indexStart, 0, 0);
 		}
 	}
 

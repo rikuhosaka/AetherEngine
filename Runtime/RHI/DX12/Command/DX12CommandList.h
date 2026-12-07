@@ -3,7 +3,13 @@
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/RHI/Interface/RHICommandList.h"
 
+#include <array>
 #include <memory>
+#include <span>
+
+struct ID3D12DescriptorHeap;
+struct ID3D12PipelineState;
+struct ID3D12RootSignature;
 
 class DX12Device;
 class CommandListImpl;
@@ -38,6 +44,7 @@ public:
 		uint32_t bytesPerRow,
 		uint32_t numRows) override;
 	void SetGraphicsRootDescriptorTable(uint32_t index, uint64_t baseDescriptor) override;
+	void SetGraphicsRootConstantBufferView(uint32_t rootParameterIndex, uint64_t gpuVirtualAddress) override;
 	void SetGraphicsRoot32BitConstants(
 		uint32_t rootParameterIndex,
 		uint32_t num32BitValues,
@@ -45,6 +52,7 @@ public:
 		uint32_t destOffsetIn32BitValues = 0) override;
 	void SetComputeRootSignature(const RHIRootSignature* rootSig) override;
 	void SetComputeRootDescriptorTable(uint32_t index, uint64_t baseDescriptor) override;
+	void SetComputeRootConstantBufferView(uint32_t rootParameterIndex, uint64_t gpuVirtualAddress) override;
 	void SetComputeRoot32BitConstants(
 		uint32_t rootParameterIndex,
 		uint32_t num32BitValues,
@@ -97,9 +105,25 @@ private:
 
 	static Result<std::unique_ptr<DX12CommandList>> Create(const DX12Device* dxDevice);
 
+	static constexpr uint32_t kMaxVertexBufferSlots = 8;
+	static constexpr uint32_t kMaxDescriptorHeaps = 2;
+
 	std::unique_ptr<CommandListImpl> m_impl = nullptr;
 	uint32_t m_rtvDescriptorSize = 0;
 	bool m_isRecording = false;
+
+	ID3D12PipelineState* m_pipelineState = nullptr;
+	ID3D12RootSignature* m_graphicsRootSignature = nullptr;
+	ID3D12RootSignature* m_computeRootSignature = nullptr;
+	std::array<ID3D12DescriptorHeap*, kMaxDescriptorHeaps> m_descriptorHeaps{};
+	uint32_t m_descriptorHeapCount = 0;
+	std::array<RHIVertexBufferView, kMaxVertexBufferSlots> m_vertexBuffers{};
+	std::array<bool, kMaxVertexBufferSlots> m_vertexBufferBound{};
+	RHIIndexBufferView m_indexBuffer{};
+	bool m_indexBufferBound = false;
+
+	void InvalidateCachedState();
+	void BindNativeDescriptorHeaps(std::span<ID3D12DescriptorHeap*> heaps);
 
 	CommandListImpl* GetImpl() const;
 

@@ -114,9 +114,9 @@ using Json = nlohmann::json;
 				"Scene document model cannot have physics");
 		}
 	}
-	else
+	else if (renderable != nullptr)
 	{
-		if (renderable == nullptr || !renderable->is_object())
+		if (!renderable->is_object())
 		{
 			return FailRuntime<SceneEntity>(
 				LogCategory::ECS,
@@ -136,6 +136,24 @@ using Json = nlohmann::json;
 		}
 
 		entity.mesh = mesh->get<std::string>();
+	}
+	else
+	{
+		if (worldEntity.hasRenderable)
+		{
+			return FailRuntime<SceneEntity>(
+				LogCategory::ECS,
+				ErrorCode::InvalidArgument,
+				"Scene document renderable is missing");
+		}
+
+		if (JsonFields::FindField(value, RigidBodySerializer::kKey) != nullptr)
+		{
+			return FailRuntime<SceneEntity>(
+				LogCategory::ECS,
+				ErrorCode::InvalidArgument,
+				"Scene document light-only entity cannot have physics");
+		}
 	}
 	if (const Json* physics = JsonFields::FindField(value, RigidBodySerializer::kKey))
 	{
@@ -176,6 +194,14 @@ using Json = nlohmann::json;
 		}
 
 		entity.light = std::move(component.value);
+	}
+
+	if (model == nullptr && renderable == nullptr && !entity.light.has_value())
+	{
+		return FailRuntime<SceneEntity>(
+			LogCategory::ECS,
+			ErrorCode::InvalidArgument,
+			"Scene document renderable is missing");
 	}
 
 	return MakeOk(std::move(entity));
@@ -255,7 +281,7 @@ using Json = nlohmann::json;
 	{
 		item["model"] = entity.model;
 	}
-	else
+	else if (!entity.mesh.empty())
 	{
 		item["renderable"] = Json::object({
 			{ "mesh", entity.mesh },
@@ -395,20 +421,32 @@ SceneCamera ToSceneCamera(const CameraComponent& camera)
 LightComponent ToLightComponent(const SceneLight& light)
 {
 	LightComponent component{};
+	component.type = light.type;
 	component.color[0] = light.color[0];
 	component.color[1] = light.color[1];
 	component.color[2] = light.color[2];
 	component.intensity = light.intensity;
+	component.range = light.range;
+	component.innerConeAngleDegrees = light.innerConeAngleDegrees;
+	component.outerConeAngleDegrees = light.outerConeAngleDegrees;
+	component.castShadow = light.castShadow;
+	component.enabled = light.enabled;
 	return component;
 }
 
 SceneLight ToSceneLight(const LightComponent& light)
 {
 	SceneLight component{};
+	component.type = light.type;
 	component.color[0] = light.color[0];
 	component.color[1] = light.color[1];
 	component.color[2] = light.color[2];
 	component.intensity = light.intensity;
+	component.range = light.range;
+	component.innerConeAngleDegrees = light.innerConeAngleDegrees;
+	component.outerConeAngleDegrees = light.outerConeAngleDegrees;
+	component.castShadow = light.castShadow;
+	component.enabled = light.enabled;
 	return component;
 }
 
@@ -457,33 +495,44 @@ Result<std::vector<WorldDocumentBinding>> InstantiateScene(
 					ErrorCode::InvalidArgument,
 					"Scene document model was not loaded");
 			}
-
-			continue;
 		}
-
-		const SceneMeshRef* mesh = FindMesh(meshes, entity.mesh);
-		Renderable* renderable = binding == nullptr ? nullptr : world.Get<Renderable>(binding->entity);
-		if (binding == nullptr || mesh == nullptr || renderable == nullptr)
+		else if (entity.mesh.empty())
 		{
-			Rollback(world, spawned.value);
-			return FailRuntime<std::vector<WorldDocumentBinding>>(
-				LogCategory::ECS,
-				ErrorCode::InvalidArgument,
-				"Scene document mesh key was not found");
+			if (world.Get<Renderable>(binding->entity) != nullptr || !entity.light.has_value())
+			{
+				Rollback(world, spawned.value);
+				return FailRuntime<std::vector<WorldDocumentBinding>>(
+					LogCategory::ECS,
+					ErrorCode::InvalidArgument,
+					"Scene document light-only entity is invalid");
+			}
 		}
-
-		renderable->mesh = mesh->mesh;
-		renderable->material = render.material;
-		renderable->overrides.baseColor = render.baseColor;
-		if (render.materialConstantsSlot.has_value())
+		else
 		{
-			WorldMaterialParameterBlock block{};
-			block.bindingSlot = *render.materialConstantsSlot;
-			LitMaterialConstants constants{};
-			std::memcpy(constants.tint, entity.tint, sizeof(constants.tint));
-			const auto* bytes = reinterpret_cast<const std::byte*>(&constants);
-			block.data.assign(bytes, bytes + sizeof(constants));
-			renderable->overrides.parameters.push_back(std::move(block));
+			const SceneMeshRef* mesh = FindMesh(meshes, entity.mesh);
+			Renderable* renderable = binding == nullptr ? nullptr : world.Get<Renderable>(binding->entity);
+			if (binding == nullptr || mesh == nullptr || renderable == nullptr)
+			{
+				Rollback(world, spawned.value);
+				return FailRuntime<std::vector<WorldDocumentBinding>>(
+					LogCategory::ECS,
+					ErrorCode::InvalidArgument,
+					"Scene document mesh key was not found");
+			}
+
+			renderable->mesh = mesh->mesh;
+			renderable->material = render.material;
+			renderable->overrides.baseColor = render.baseColor;
+			if (render.materialConstantsSlot.has_value())
+			{
+				WorldMaterialParameterBlock block{};
+				block.bindingSlot = *render.materialConstantsSlot;
+				LitMaterialConstants constants{};
+				std::memcpy(constants.tint, entity.tint, sizeof(constants.tint));
+				const auto* bytes = reinterpret_cast<const std::byte*>(&constants);
+				block.data.assign(bytes, bytes + sizeof(constants));
+				renderable->overrides.parameters.push_back(std::move(block));
+			}
 		}
 
 		const bool bodyAdded = !entity.body.has_value() || world.Add<RigidBody>(binding->entity, ToRigidBody(*entity.body));
@@ -517,11 +566,14 @@ Result<std::string> WriteSceneDocument(const SceneDocument& document)
 		const SceneEntity& entity = document.entities[index];
 		const bool hasModel = !entity.model.empty();
 		const bool hasMesh = !entity.mesh.empty();
-		if (hasModel == hasMesh
+		const bool isLightOnly = !hasModel && !hasMesh;
+		if ((hasModel && hasMesh)
+			|| (isLightOnly && (!entity.light.has_value() || document.world[index].hasRenderable || entity.body.has_value()))
 			|| (hasModel && (document.world[index].hasRenderable || entity.body.has_value()))
 			|| (entity.body.has_value() && document.world[index].parent != 0)
 			|| (entity.body.has_value() && RigidBodySerializer::ShapeName(entity.body->shape.type) == nullptr)
-			|| (entity.body.has_value() && RigidBodySerializer::MotionName(entity.body->motion) == nullptr))
+			|| (entity.body.has_value() && RigidBodySerializer::MotionName(entity.body->motion) == nullptr)
+			|| (entity.light.has_value() && LightComponentSerializer::TypeName(entity.light->type) == nullptr))
 		{
 			return FailRuntime<std::string>(
 				LogCategory::ECS,

@@ -54,7 +54,8 @@ void FillExtractedObjectOverrides(
 
 Result<void> RunRendererResourceSmokeLayoutTests()
 {
-	static_assert(sizeof(FrameConstants) == 512);
+	static_assert(sizeof(GpuLight) == 64);
+	static_assert(sizeof(FrameConstants) == 1536);
 	static_assert(sizeof(ObjectConstants) == 256);
 
 	ExtractedView view{};
@@ -73,24 +74,72 @@ Result<void> RunRendererResourceSmokeLayoutTests()
 			"FrameConstants ambient intensity mismatch");
 	}
 
-	if (!IsNearlyEqual(frameConstants.mainLightColor[3], lighting.mainLightIntensity))
+	if (frameConstants.lightCount != 1
+		|| !IsNearlyEqual(frameConstants.lights[0].colorAndIntensity[3], lighting.lights[0].intensity)
+		|| !IsNearlyEqual(frameConstants.lights[0].spotAndShadow[2], 0.0f))
 	{
 		return FailRuntime(
 			LogCategory::Renderer,
 			ErrorCode::InvalidArgument,
-			"FrameConstants main light intensity mismatch");
+			"FrameConstants default main light mismatch");
 	}
 
 	const float directionLength = std::sqrt(
-		(frameConstants.mainLightDirection[0] * frameConstants.mainLightDirection[0]) +
-		(frameConstants.mainLightDirection[1] * frameConstants.mainLightDirection[1]) +
-		(frameConstants.mainLightDirection[2] * frameConstants.mainLightDirection[2]));
+		(frameConstants.lights[0].directionAndRange[0] * frameConstants.lights[0].directionAndRange[0]) +
+		(frameConstants.lights[0].directionAndRange[1] * frameConstants.lights[0].directionAndRange[1]) +
+		(frameConstants.lights[0].directionAndRange[2] * frameConstants.lights[0].directionAndRange[2]));
 	if (!IsNearlyEqual(directionLength, 1.0f, 0.01f))
 	{
 		return FailRuntime(
 			LogCategory::Renderer,
 			ErrorCode::InvalidArgument,
 			"FrameConstants main light direction is not normalized");
+	}
+
+	// Verify multi-light packing, 16-light cap, and single shadow-casting directional light.
+	ExtractedLighting multiLighting{};
+	for (uint32_t i = 0; i < kMaxRenderLights + 4; ++i)
+	{
+		ExtractedLight light{};
+		if (i == 0 || i == 3)
+		{
+			light.type = RenderLightType::Directional;
+			light.castShadow = true;
+		}
+		else if (i == 1)
+		{
+			light.type = RenderLightType::Point;
+			light.position[0] = 2.0f;
+			light.range = 12.0f;
+			light.castShadow = true; // Point shadows are not active yet.
+		}
+		else
+		{
+			light.type = RenderLightType::Spot;
+			light.range = 20.0f;
+			light.innerConeAngleDegrees = 10.0f;
+			light.outerConeAngleDegrees = 35.0f;
+			light.castShadow = true; // Spot shadows are not active yet.
+		}
+		multiLighting.lights.push_back(light);
+	}
+
+	FrameConstants multiConstants{};
+	BuildFrameConstants(view, multiLighting, multiConstants);
+	if (multiConstants.lightCount != kMaxRenderLights
+		|| !IsNearlyEqual(multiConstants.lights[0].spotAndShadow[2], 0.0f)
+		|| !IsNearlyEqual(multiConstants.lights[1].spotAndShadow[2], -1.0f)
+		|| !IsNearlyEqual(multiConstants.lights[2].spotAndShadow[2], -1.0f)
+		|| !IsNearlyEqual(multiConstants.lights[3].spotAndShadow[2], -1.0f)
+		|| !IsNearlyEqual(multiConstants.lights[1].positionAndType[3], static_cast<float>(RenderLightType::Point))
+		|| !IsNearlyEqual(multiConstants.lights[1].directionAndRange[3], 12.0f)
+		|| !IsNearlyEqual(multiConstants.lights[2].positionAndType[3], static_cast<float>(RenderLightType::Spot))
+		|| !(multiConstants.lights[2].spotAndShadow[0] > multiConstants.lights[2].spotAndShadow[1]))
+	{
+		return FailRuntime(
+			LogCategory::Renderer,
+			ErrorCode::InvalidArgument,
+			"FrameConstants multi-light packing, cap, or shadow assignment mismatch");
 	}
 
 	ObjectConstants objectConstants{};

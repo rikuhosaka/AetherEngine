@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Runtime/Engine/World/Component/LightComponent.h"
 #include "Runtime/Physics/PhysicsTypes.h"
 
 #include <DirectXMath.h>
@@ -44,6 +45,12 @@ struct SceneCamera
 
 struct SceneLight
 {
+	LightType type = LightType::Directional;
 	float color[3]{ 1.0f, 0.97f, 0.92f };
 	float intensity = 1.2f;
+	float range = 10.0f;
+	float innerConeAngleDegrees = 15.0f;
+	float outerConeAngleDegrees = 30.0f;
+	bool castShadow = true;
+	bool enabled = true;
 };

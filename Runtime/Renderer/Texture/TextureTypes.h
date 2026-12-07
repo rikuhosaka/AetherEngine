@@ -4,6 +4,7 @@
 #include "Runtime/RHI/Common/RHIDescriptor.h"
 #include "Runtime/RHI/Common/RHIFormat.h"
 #include "Runtime/RHI/Common/RHITexture.h"
+#include "Runtime/RHI/Interface/RHIBindlessTextureAllocator.h"
 #include "Runtime/RHI/Interface/RHITexture.h"
 
 #include <cstdint>
@@ -41,6 +42,24 @@ struct Texture
 	RHITextureDesc desc{};
 	CbvSrvUavHandle srv{};
 	bool srvValid = false;
+	uint32_t bindlessIndex = 0;
+	RHIBindlessTextureAllocator* bindlessAllocator = nullptr;
+
+	Texture() = default;
+	Texture(const Texture&) = delete;
+	Texture& operator=(const Texture&) = delete;
+	Texture(Texture&&) = delete;
+	Texture& operator=(Texture&&) = delete;
+
+	~Texture()
+	{
+		if (bindlessAllocator != nullptr && bindlessIndex != 0)
+		{
+			bindlessAllocator->Release(bindlessIndex);
+			bindlessIndex = 0;
+			bindlessAllocator = nullptr;
+		}
+	}
 };
 
 using TextureHandle = Handle<Texture>;

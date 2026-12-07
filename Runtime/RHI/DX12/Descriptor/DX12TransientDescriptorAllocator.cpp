@@ -62,6 +62,39 @@ DX12TransientDescriptorAllocator::DX12TransientDescriptorAllocator(uint32_t numD
 		std::format("Heap/CBV_SRV_UAV/Transient/{}", m_totalCount));
 }
 
+DX12TransientDescriptorAllocator::DX12TransientDescriptorAllocator(
+	ID3D12DescriptorHeap* heap,
+	uint32_t descriptorSize,
+	uint64_t cpuStart,
+	uint64_t gpuStart,
+	uint32_t count)
+	: m_impl(std::make_unique<HeapImpl>())
+	, m_descriptorSize(descriptorSize)
+	, m_totalCount(count)
+	, m_currentOffset(0)
+	, m_cpuStart(cpuStart)
+	, m_gpuStart(gpuStart)
+{
+	if (heap == nullptr || count == 0 || descriptorSize == 0)
+	{
+		m_totalCount = 0;
+		return;
+	}
+
+	m_impl->heap = heap;
+}
+
+std::unique_ptr<DX12TransientDescriptorAllocator> DX12TransientDescriptorAllocator::CreateView(
+	ID3D12DescriptorHeap* heap,
+	uint32_t descriptorSize,
+	uint64_t cpuStart,
+	uint64_t gpuStart,
+	uint32_t count)
+{
+	return std::unique_ptr<DX12TransientDescriptorAllocator>(
+		new DX12TransientDescriptorAllocator(heap, descriptorSize, cpuStart, gpuStart, count));
+}
+
 DX12TransientDescriptorAllocator::~DX12TransientDescriptorAllocator() = default;
 
 void DX12TransientDescriptorAllocator::Reset()

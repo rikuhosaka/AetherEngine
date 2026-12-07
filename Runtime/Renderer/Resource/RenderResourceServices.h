@@ -9,7 +9,7 @@
 #include <memory>
 
 class PipelineStateCache;
-class RHIDescriptorAllocator;
+class RHIBindlessTextureAllocator;
 class RHIDevice;
 class RootSignatureCache;
 class ShaderSystemServices;
@@ -19,7 +19,7 @@ class RenderResourceServices
 public:
 	static Result<std::unique_ptr<RenderResourceServices>> Create(
 		RHIDevice* device,
-		RHIDescriptorAllocator* descriptorAllocator,
+		RHIBindlessTextureAllocator* bindlessTextures,
 		ShaderSystemServices* shaderServices,
 		RootSignatureCache* rootSignatureCache,
 		PipelineStateCache* pipelineStateCache,

@@ -46,9 +46,12 @@ namespace
 	World empty{};
 	const LightingSettings& settings = empty.GetLighting();
 	const RenderFrame fallback = ExtractFrame(empty);
-	if (!IsNearlyEqual(fallback.lighting.mainLightDirection[0], settings.mainLightDirection[0])
-		|| !IsNearlyEqual(fallback.lighting.mainLightDirection[1], settings.mainLightDirection[1])
-		|| !IsNearlyEqual(fallback.lighting.mainLightIntensity, settings.mainLightIntensity)
+	if (fallback.lighting.lights.size() != 1
+		|| fallback.lighting.lights[0].type != RenderLightType::Directional
+		|| !fallback.lighting.lights[0].castShadow
+		|| !IsNearlyEqual(fallback.lighting.lights[0].direction[0], settings.mainLightDirection[0])
+		|| !IsNearlyEqual(fallback.lighting.lights[0].direction[1], settings.mainLightDirection[1])
+		|| !IsNearlyEqual(fallback.lighting.lights[0].intensity, settings.mainLightIntensity)
 		|| !IsNearlyEqual(fallback.lighting.ambientIntensity, settings.ambientIntensity))
 	{
 		return FailRuntime(
@@ -58,32 +61,94 @@ namespace
 	}
 
 	World world{};
-	const EntityId entity = world.Spawn(WorldSpawnDesc{});
-	LightComponent light{};
-	light.color[0] = 0.2f;
-	light.color[1] = 0.4f;
-	light.color[2] = 0.6f;
-	light.intensity = 3.5f;
-	if (!world.Add<LightComponent>(entity, light))
+	const EntityId dirEntity = world.Spawn(WorldSpawnDesc{});
+	LightComponent dirLight{};
+	dirLight.type = LightType::Directional;
+	dirLight.color[0] = 0.2f;
+	dirLight.color[1] = 0.4f;
+	dirLight.color[2] = 0.6f;
+	dirLight.intensity = 3.5f;
+	dirLight.castShadow = true;
+
+	WorldSpawnDesc pointDesc{};
+	pointDesc.transform.position = { 3.0f, 5.0f, -2.0f };
+	const EntityId pointEntity = world.Spawn(std::move(pointDesc));
+	LightComponent pointLight{};
+	pointLight.type = LightType::Point;
+	pointLight.color[0] = 1.0f;
+	pointLight.color[1] = 0.5f;
+	pointLight.color[2] = 0.25f;
+	pointLight.intensity = 4.0f;
+	pointLight.range = 15.0f;
+	pointLight.castShadow = true; // Point shadow not supported yet -> false in extracted
+
+	WorldSpawnDesc spotDesc{};
+	spotDesc.transform.position = { -1.0f, 2.0f, 4.0f };
+	const EntityId spotEntity = world.Spawn(std::move(spotDesc));
+	LightComponent spotLight{};
+	spotLight.type = LightType::Spot;
+	spotLight.color[0] = 0.8f;
+	spotLight.color[1] = 0.9f;
+	spotLight.color[2] = 1.0f;
+	spotLight.intensity = 6.0f;
+	spotLight.range = 25.0f;
+	spotLight.innerConeAngleDegrees = 12.0f;
+	spotLight.outerConeAngleDegrees = 28.0f;
+
+	const EntityId disabledEntity = world.Spawn(WorldSpawnDesc{});
+	LightComponent disabledLight{};
+	disabledLight.enabled = false;
+
+	if (!world.Add<LightComponent>(dirEntity, dirLight)
+		|| !world.Add<LightComponent>(pointEntity, pointLight)
+		|| !world.Add<LightComponent>(spotEntity, spotLight)
+		|| !world.Add<LightComponent>(disabledEntity, disabledLight))
 	{
 		return FailRuntime(
 			LogCategory::ECS,
 			ErrorCode::InvalidArgument,
-			"Light extract test should add a light");
+			"Light extract test should add lights");
 	}
 
 	const RenderFrame extracted = ExtractFrame(world);
-	if (!IsNearlyEqual(extracted.lighting.mainLightColor[0], 0.2f)
-		|| !IsNearlyEqual(extracted.lighting.mainLightColor[1], 0.4f)
-		|| !IsNearlyEqual(extracted.lighting.mainLightColor[2], 0.6f)
-		|| !IsNearlyEqual(extracted.lighting.mainLightIntensity, 3.5f)
-		|| !IsNearlyEqual(extracted.lighting.mainLightDirection[2], 1.0f)
+	if (extracted.lighting.lights.size() != 3
 		|| !IsNearlyEqual(extracted.lighting.ambientIntensity, world.GetLighting().ambientIntensity))
 	{
 		return FailRuntime(
 			LogCategory::ECS,
 			ErrorCode::InvalidArgument,
-			"The first light component should replace the main light and keep ambient");
+			"Light extract should collect all enabled light components and skip disabled ones");
+	}
+
+	const ExtractedLight& outDir = extracted.lighting.lights[0];
+	const ExtractedLight& outPoint = extracted.lighting.lights[1];
+	const ExtractedLight& outSpot = extracted.lighting.lights[2];
+	if (outDir.type != RenderLightType::Directional
+		|| !outDir.castShadow
+		|| !IsNearlyEqual(outDir.color[0], 0.2f)
+		|| !IsNearlyEqual(outDir.color[1], 0.4f)
+		|| !IsNearlyEqual(outDir.color[2], 0.6f)
+		|| !IsNearlyEqual(outDir.intensity, 3.5f)
+		|| !IsNearlyEqual(outDir.direction[2], 1.0f)
+		|| outPoint.type != RenderLightType::Point
+		|| outPoint.castShadow
+		|| !IsNearlyEqual(outPoint.position[0], 3.0f)
+		|| !IsNearlyEqual(outPoint.position[1], 5.0f)
+		|| !IsNearlyEqual(outPoint.position[2], -2.0f)
+		|| !IsNearlyEqual(outPoint.range, 15.0f)
+		|| outSpot.type != RenderLightType::Spot
+		|| outSpot.castShadow
+		|| !IsNearlyEqual(outSpot.position[0], -1.0f)
+		|| !IsNearlyEqual(outSpot.position[1], 2.0f)
+		|| !IsNearlyEqual(outSpot.position[2], 4.0f)
+		|| !IsNearlyEqual(outSpot.range, 25.0f)
+		|| !IsNearlyEqual(outSpot.innerConeAngleDegrees, 12.0f)
+		|| !IsNearlyEqual(outSpot.outerConeAngleDegrees, 28.0f))
+	{
+		return FailRuntime(
+			LogCategory::ECS,
+			ErrorCode::InvalidArgument,
+			"Extracted directional, point, and spot light parameters mismatch");
 	}
 
 	return MakeOk();

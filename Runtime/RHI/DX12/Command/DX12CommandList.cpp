@@ -149,6 +149,7 @@ void DX12CommandList::Reset()
 	}
 
 	m_isRecording = true;
+	InvalidateCachedState();
 }
 
 void DX12CommandList::Close()
@@ -168,26 +169,95 @@ void DX12CommandList::Close()
 	m_isRecording = false;
 }
 
+void DX12CommandList::InvalidateCachedState()
+{
+	m_pipelineState = nullptr;
+	m_graphicsRootSignature = nullptr;
+	m_computeRootSignature = nullptr;
+	m_descriptorHeaps.fill(nullptr);
+	m_descriptorHeapCount = 0;
+	m_vertexBuffers.fill({});
+	m_vertexBufferBound.fill(false);
+	m_indexBuffer = {};
+	m_indexBufferBound = false;
+}
+
+void DX12CommandList::BindNativeDescriptorHeaps(std::span<ID3D12DescriptorHeap*> heaps)
+{
+	if (m_impl->commandList == nullptr || heaps.empty())
+	{
+		return;
+	}
+
+	const bool cacheable = heaps.size() <= m_descriptorHeaps.size();
+	if (cacheable && heaps.size() == m_descriptorHeapCount)
+	{
+		bool matches = true;
+		for (size_t heapIndex = 0; heapIndex < heaps.size(); ++heapIndex)
+		{
+			if (heaps[heapIndex] != m_descriptorHeaps[heapIndex])
+			{
+				matches = false;
+				break;
+			}
+		}
+		if (matches)
+		{
+			return;
+		}
+	}
+
+	m_impl->commandList->SetDescriptorHeaps(static_cast<UINT>(heaps.size()), heaps.data());
+	if (!cacheable)
+	{
+		m_descriptorHeaps.fill(nullptr);
+		m_descriptorHeapCount = 0;
+		return;
+	}
+
+	for (size_t heapIndex = 0; heapIndex < heaps.size(); ++heapIndex)
+	{
+		m_descriptorHeaps[heapIndex] = heaps[heapIndex];
+	}
+	m_descriptorHeapCount = static_cast<uint32_t>(heaps.size());
+}
+
 void
 DX12CommandList::SetPipelineState(const RHIPipelineState* pso)
 {
-	if (m_impl->commandList && pso)
+	if (m_impl->commandList == nullptr || pso == nullptr)
 	{
-		const DX12PipelineState* dxPso = static_cast<const DX12PipelineState*>(pso);
-		ID3D12PipelineState* pipelineState = dxPso->GetImpl()->pipelineState.Get();
-		m_impl->commandList->SetPipelineState(pipelineState);
+		return;
 	}
+
+	const DX12PipelineState* dxPso = static_cast<const DX12PipelineState*>(pso);
+	ID3D12PipelineState* pipelineState = dxPso->GetImpl()->pipelineState.Get();
+	if (pipelineState == nullptr || pipelineState == m_pipelineState)
+	{
+		return;
+	}
+
+	m_impl->commandList->SetPipelineState(pipelineState);
+	m_pipelineState = pipelineState;
 }
 
 void
 DX12CommandList::SetRootSignature(const RHIRootSignature* rootSig)
 {
-	if (m_impl->commandList && rootSig)
+	if (m_impl->commandList == nullptr || rootSig == nullptr)
 	{
-		const DX12RootSignature* dxRootSig = static_cast<const DX12RootSignature*>(rootSig);
-		ID3D12RootSignature* rootSignature = dxRootSig->GetImpl()->rootSignature.Get();
-		m_impl->commandList->SetGraphicsRootSignature(rootSignature);
+		return;
 	}
+
+	const DX12RootSignature* dxRootSig = static_cast<const DX12RootSignature*>(rootSig);
+	ID3D12RootSignature* rootSignature = dxRootSig->GetImpl()->rootSignature.Get();
+	if (rootSignature == nullptr || rootSignature == m_graphicsRootSignature)
+	{
+		return;
+	}
+
+	m_impl->commandList->SetGraphicsRootSignature(rootSignature);
+	m_graphicsRootSignature = rootSignature;
 }
 
 
@@ -205,10 +275,7 @@ DX12CommandList::SetDescriptorHeaps(std::span<const RHIDescriptorAllocator*> hea
 		const auto* dxHeap = static_cast<const DX12DescriptorAllocator*>(heap);
 		dxHeaps.push_back(dxHeap->GetImpl()->heap.Get());
 	}
-	if (m_impl->commandList && !dxHeaps.empty())
-	{
-		m_impl->commandList->SetDescriptorHeaps(static_cast<UINT>(dxHeaps.size()), dxHeaps.data());
-	}
+	BindNativeDescriptorHeaps(dxHeaps);
 }
 
 void DX12CommandList::SetTransientDescriptorHeap(RHITransientDescriptorAllocator* heap)
@@ -219,7 +286,7 @@ void DX12CommandList::SetTransientDescriptorHeap(RHITransientDescriptorAllocator
 	}
 	const auto* dxHeap = static_cast<DX12TransientDescriptorAllocator*>(heap);
 	ID3D12DescriptorHeap* heaps[] = { dxHeap->GetImpl()->heap.Get() };
-	m_impl->commandList->SetDescriptorHeaps(1, heaps);
+	BindNativeDescriptorHeaps(heaps);
 }
 
 void DX12CommandList::CopyBufferRegion(
@@ -316,6 +383,16 @@ DX12CommandList::SetGraphicsRootDescriptorTable(uint32_t index, uint64_t baseDes
 	}
 }
 
+void DX12CommandList::SetGraphicsRootConstantBufferView(
+	uint32_t rootParameterIndex,
+	uint64_t gpuVirtualAddress)
+{
+	if (m_impl->commandList != nullptr && gpuVirtualAddress != 0)
+	{
+		m_impl->commandList->SetGraphicsRootConstantBufferView(rootParameterIndex, gpuVirtualAddress);
+	}
+}
+
 void DX12CommandList::SetGraphicsRoot32BitConstants(
 	uint32_t rootParameterIndex,
 	uint32_t num32BitValues,
@@ -334,12 +411,20 @@ void DX12CommandList::SetGraphicsRoot32BitConstants(
 
 void DX12CommandList::SetComputeRootSignature(const RHIRootSignature* rootSig)
 {
-	if (m_impl->commandList && rootSig)
+	if (m_impl->commandList == nullptr || rootSig == nullptr)
 	{
-		const DX12RootSignature* dxRootSig = static_cast<const DX12RootSignature*>(rootSig);
-		ID3D12RootSignature* rootSignature = dxRootSig->GetImpl()->rootSignature.Get();
-		m_impl->commandList->SetComputeRootSignature(rootSignature);
+		return;
 	}
+
+	const DX12RootSignature* dxRootSig = static_cast<const DX12RootSignature*>(rootSig);
+	ID3D12RootSignature* rootSignature = dxRootSig->GetImpl()->rootSignature.Get();
+	if (rootSignature == nullptr || rootSignature == m_computeRootSignature)
+	{
+		return;
+	}
+
+	m_impl->commandList->SetComputeRootSignature(rootSignature);
+	m_computeRootSignature = rootSignature;
 }
 
 void DX12CommandList::SetComputeRootDescriptorTable(uint32_t index, uint64_t baseDescriptor)
@@ -349,6 +434,16 @@ void DX12CommandList::SetComputeRootDescriptorTable(uint32_t index, uint64_t bas
 		D3D12_GPU_DESCRIPTOR_HANDLE handle = {};
 		handle.ptr = baseDescriptor;
 		m_impl->commandList->SetComputeRootDescriptorTable(index, handle);
+	}
+}
+
+void DX12CommandList::SetComputeRootConstantBufferView(
+	uint32_t rootParameterIndex,
+	uint64_t gpuVirtualAddress)
+{
+	if (m_impl->commandList != nullptr && gpuVirtualAddress != 0)
+	{
+		m_impl->commandList->SetComputeRootConstantBufferView(rootParameterIndex, gpuVirtualAddress);
 	}
 }
 
@@ -376,32 +471,57 @@ DX12CommandList::IASetVertexBuffers(uint32_t startSlot, std::span<const RHIVerte
 		return;
 	}
 
-	constexpr size_t kMaxVertexBufferSlots = 8;
-	if (views.size() > kMaxVertexBufferSlots)
+	if (startSlot >= kMaxVertexBufferSlots
+		|| views.size() > kMaxVertexBufferSlots - startSlot)
 	{
 		LOG_ERROR(LogCategory::RHI, "IASetVertexBuffers exceeds the vertex buffer slot count");
 		return;
 	}
 
-	std::array<D3D12_VERTEX_BUFFER_VIEW, kMaxVertexBufferSlots> dxViews{};
-	for (size_t i = 0; i < views.size(); ++i)
+	bool matches = true;
+	for (size_t viewIndex = 0; viewIndex < views.size(); ++viewIndex)
 	{
-		const RHIVertexBufferView& view = views[i];
+		const RHIVertexBufferView& view = views[viewIndex];
 		if (view.gpuAddress == 0 || view.sizeInBytes == 0 || view.strideInBytes == 0)
 		{
 			LOG_ERROR(LogCategory::RHI, "IASetVertexBuffers requires a non-empty vertex buffer view");
 			return;
 		}
 
-		dxViews[i].BufferLocation = view.gpuAddress;
-		dxViews[i].SizeInBytes = view.sizeInBytes;
-		dxViews[i].StrideInBytes = view.strideInBytes;
+		const uint32_t slot = startSlot + static_cast<uint32_t>(viewIndex);
+		const RHIVertexBufferView& cached = m_vertexBuffers[slot];
+		if (!m_vertexBufferBound[slot]
+			|| cached.gpuAddress != view.gpuAddress
+			|| cached.sizeInBytes != view.sizeInBytes
+			|| cached.strideInBytes != view.strideInBytes)
+		{
+			matches = false;
+		}
+	}
+	if (matches)
+	{
+		return;
+	}
+
+	std::array<D3D12_VERTEX_BUFFER_VIEW, kMaxVertexBufferSlots> dxViews{};
+	for (size_t viewIndex = 0; viewIndex < views.size(); ++viewIndex)
+	{
+		const RHIVertexBufferView& view = views[viewIndex];
+		dxViews[viewIndex].BufferLocation = view.gpuAddress;
+		dxViews[viewIndex].SizeInBytes = view.sizeInBytes;
+		dxViews[viewIndex].StrideInBytes = view.strideInBytes;
 	}
 
 	m_impl->commandList->IASetVertexBuffers(
 		startSlot,
 		static_cast<UINT>(views.size()),
 		dxViews.data());
+	for (size_t viewIndex = 0; viewIndex < views.size(); ++viewIndex)
+	{
+		const uint32_t slot = startSlot + static_cast<uint32_t>(viewIndex);
+		m_vertexBuffers[slot] = views[viewIndex];
+		m_vertexBufferBound[slot] = true;
+	}
 }
 
 void
@@ -434,7 +554,17 @@ DX12CommandList::IASetIndexBuffer(const RHIIndexBufferView& view)
 		return;
 	}
 
+	if (m_indexBufferBound
+		&& m_indexBuffer.gpuAddress == view.gpuAddress
+		&& m_indexBuffer.sizeInBytes == view.sizeInBytes
+		&& m_indexBuffer.format == view.format)
+	{
+		return;
+	}
+
 	m_impl->commandList->IASetIndexBuffer(&dxView);
+	m_indexBuffer = view;
+	m_indexBufferBound = true;
 }
 
 void

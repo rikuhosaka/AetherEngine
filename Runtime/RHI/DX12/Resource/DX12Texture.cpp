@@ -57,6 +57,7 @@ DX12Texture::DX12Texture(const RHITextureDesc& desc, const DX12Device* dxDevice)
         clearValue.Color[1] = 0.0f;
         clearValue.Color[2] = 0.0f;
         clearValue.Color[3] = 0.0f;
+		pClearValue = &clearValue;
     }
 	if (desc.Usage == ERHITextureUsage::DepthStencil)
     {

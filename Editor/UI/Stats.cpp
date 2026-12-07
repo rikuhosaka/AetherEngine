@@ -3,6 +3,7 @@
 #include "Runtime/Engine/Application/Subsystem/SubsystemContext.h"
 #include "Runtime/Engine/Application/Subsystem/SubsystemRegistry.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/Engine.h"
+#include "Runtime/Engine/EngineInstance/Subsystem/SceneDocumentSubsystem.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/WindowSubsystem.h"
 #include "Runtime/Engine/World/Component/TransformComponent.h"
 #include "Runtime/Engine/World/World.h"
@@ -65,6 +66,18 @@ void DrawStats(SubsystemContext& ctx)
 		if (ImGui::Button("Stop"))
 		{
 			session.requestMode = SessionMode::Editor;
+		}
+		// EditorUi は Engine::Tick より前なので、ここでの World はまだ編集用。
+		if (session.mode == SessionMode::Editor)
+		{
+			ImGui::SameLine();
+			if (ImGui::Button("Save") && world != nullptr)
+			{
+				if (SceneDocumentSubsystem* scene = SubsystemRegistry::FindCurrent<SceneDocumentSubsystem>())
+				{
+					(void)scene->Save(*world);
+				}
+			}
 		}
 	}
 	ImGui::End();

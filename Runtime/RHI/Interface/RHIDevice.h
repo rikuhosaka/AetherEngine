@@ -27,6 +27,7 @@ class RHIStructuredBuffer;
 class RHITexture;
 class RHIDescriptorAllocator;
 class RHITransientDescriptorAllocator;
+class RHIBindlessTextureAllocator;
 class RHIDSVAllocator;
 class RHIRTVAllocator;
 class RHIUploadBuffer;
@@ -104,6 +105,10 @@ public:
 		uint32_t numDescriptors) = 0;
 	virtual Result<std::unique_ptr<RHITransientDescriptorAllocator>> CreateTransientDescriptorAllocator(
 		uint32_t numDescriptors) = 0;
+	virtual Result<std::unique_ptr<RHIBindlessTextureAllocator>> CreateBindlessTextureAllocator(
+		uint32_t persistentCount,
+		uint32_t transientCountPerFrame,
+		uint32_t frameCount) = 0;
 	virtual Result<std::unique_ptr<RHIDSVAllocator>> CreateDSVAllocator(uint32_t numDescriptors) = 0;
 	virtual Result<std::unique_ptr<RHIRTVAllocator>> CreateRTVAllocator(uint32_t numDescriptors) = 0;
 

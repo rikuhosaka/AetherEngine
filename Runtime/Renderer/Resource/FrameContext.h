@@ -8,6 +8,7 @@ class RHICommandList;
 class RHIUploadBuffer;
 class RHITexture;
 class RHITransientDescriptorAllocator;
+class RHIBindlessTextureAllocator;
 
 struct FrameContext
 {
@@ -17,6 +18,7 @@ struct FrameContext
 	RHICommandList* graphicsCommandList = nullptr;
 	RHIUploadBuffer* uploadBuffer = nullptr;
 	RHITransientDescriptorAllocator* transientDescriptors = nullptr;
+	RHIBindlessTextureAllocator* bindlessTextures = nullptr;
 
 	RtvHandle backBufferRtv{};
 	RtvHandle sceneColorRtv{};

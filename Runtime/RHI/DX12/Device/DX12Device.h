@@ -74,6 +74,10 @@ public:
 	Result<std::unique_ptr<RHIDescriptorAllocator>> CreateDescriptorAllocator(uint32_t numDescriptors) override;
 	Result<std::unique_ptr<RHITransientDescriptorAllocator>> CreateTransientDescriptorAllocator(
 		uint32_t numDescriptors) override;
+	Result<std::unique_ptr<RHIBindlessTextureAllocator>> CreateBindlessTextureAllocator(
+		uint32_t persistentCount,
+		uint32_t transientCountPerFrame,
+		uint32_t frameCount) override;
 	Result<std::unique_ptr<RHIDSVAllocator>> CreateDSVAllocator(uint32_t numDescriptors) override;
 	Result<std::unique_ptr<RHIRTVAllocator>> CreateRTVAllocator(uint32_t numDescriptors) override;
 
@@ -116,6 +120,7 @@ protected:
 	friend class DX12Fence;
 	friend class DX12UploadBuffer;
 	friend class DX12ImGui;
+	friend class DX12BindlessTextureAllocator;
 
 private:
 	mutable std::unique_ptr<DX12DeferredDeletionQueue> m_deletionQueue;

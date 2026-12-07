@@ -5,6 +5,8 @@
 
 #include <memory>
 
+struct ID3D12DescriptorHeap;
+
 class DX12Device;
 class HeapImpl;
 
@@ -20,8 +22,22 @@ public:
 
 	[[nodiscard]] bool IsValid() const;
 
+	// Cursor over an existing shader-visible heap. The heap is kept alive by this view as well.
+	static std::unique_ptr<DX12TransientDescriptorAllocator> CreateView(
+		ID3D12DescriptorHeap* heap,
+		uint32_t descriptorSize,
+		uint64_t cpuStart,
+		uint64_t gpuStart,
+		uint32_t count);
+
 private:
 	DX12TransientDescriptorAllocator(uint32_t numDescriptors, const DX12Device* dxDevice);
+	DX12TransientDescriptorAllocator(
+		ID3D12DescriptorHeap* heap,
+		uint32_t descriptorSize,
+		uint64_t cpuStart,
+		uint64_t gpuStart,
+		uint32_t count);
 
 	static Result<std::unique_ptr<DX12TransientDescriptorAllocator>> Create(
 		uint32_t numDescriptors,

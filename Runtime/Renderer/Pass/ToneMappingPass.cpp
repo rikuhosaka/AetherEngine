@@ -2,6 +2,7 @@
 
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Core/Log/Result.h"
+#include "Runtime/Renderer/Pipeline/BindlessTextureTable.h"
 #include "Runtime/Renderer/Pipeline/GraphicsRootSignature.h"
 #include "Runtime/Renderer/Pipeline/PipelineStateCache.h"
 #include "Runtime/Renderer/Pipeline/RootSignatureCache.h"
@@ -173,6 +174,7 @@ void ToneMappingPass::Execute(FrameContext& frameContext, RHICommandList* comman
 
 	commandList->SetPipelineState(m_pipelineState);
 	commandList->SetRootSignature(m_rootSignature);
+	BindBindlessTextureTable(commandList, frameContext.bindlessTextures);
 	commandList->IASetPrimitiveTopology(kTriangleListTopology);
 	commandList->SetGraphicsRootDescriptorTable(m_srvRootParameter, gpuHandle.ptr);
 	commandList->DrawInstanced(3, 1, 0, 0);

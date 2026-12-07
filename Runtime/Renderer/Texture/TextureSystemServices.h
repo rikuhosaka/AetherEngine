@@ -9,16 +9,16 @@
 #include <memory>
 #include <string_view>
 
+class RHIBindlessTextureAllocator;
 class RHICommandList;
 class RHIDevice;
-class RHIDescriptorAllocator;
 
 class TextureSystemServices
 {
 public:
 	static Result<std::unique_ptr<TextureSystemServices>> Create(
 		RHIDevice* device,
-		RHIDescriptorAllocator* descriptorAllocator);
+		RHIBindlessTextureAllocator* bindlessTextures);
 
 	[[nodiscard]] TexturePool& GetPool() noexcept { return m_pool; }
 	[[nodiscard]] TextureUpload& GetUpload() noexcept { return m_upload; }
@@ -35,7 +35,7 @@ public:
 private:
 	TextureSystemServices(
 		RHIDevice* device,
-		RHIDescriptorAllocator* descriptorAllocator);
+		RHIBindlessTextureAllocator* bindlessTextures);
 
 	TexturePool m_pool{};
 	TextureUpload m_upload;

@@ -12,6 +12,7 @@
 
 // 責任: 開いているシーン文書と、その CPU 側のアセット読み込みを持つ。
 // 役割: 文書を編集用に公開する。読込結果は保留に置き、CommitPending まで公開しない。
+//       Save は渡された World を公開中の文書へ写し、シーンパスへ上書きする。
 //       メッシュとテクスチャの GPU アップロードは RenderSystem が行う。登録名は "SceneDocument"。
 // 所有: SubsystemRegistry が unique_ptr で持つ。公開中の SceneDocument、保留中の SceneDocument、パス、AssetCache、EditorSceneServices をメンバとして所有する。
 //       SceneContentServices は Engine の所有で、ここは非所有ポインタを借り、loader に自分を書く。
@@ -47,6 +48,11 @@ public:
 	void SetPath(std::filesystem::path path);
 	[[nodiscard]] bool HasDocument() const { return m_hasDocument; }
 	[[nodiscard]] const SceneDocument& GetDocument() const { return m_document; }
+	// 公開中の文書。無いときは nullptr。
+	[[nodiscard]] const SceneDocument* GetPublishedDocument() const;
+	// 公開中の文書とパスがあるときだけ、World を写してシーンパスへ上書きする。
+	// 写し取りか書き込みに失敗したときは、文書もファイルも変えない。
+	[[nodiscard]] Result<void> Save(const World& world);
 	[[nodiscard]] const AssetCache& GetAssetCache() const { return m_assetCache; }
 	[[nodiscard]] const std::filesystem::path& GetAssetsRoot() const { return m_assetsRoot; }
 	void Publish(EditorSceneServices& out) const;

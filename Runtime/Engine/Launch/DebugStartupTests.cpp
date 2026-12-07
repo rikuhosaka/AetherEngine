@@ -56,10 +56,15 @@ namespace
 	sphereCamera.farPlane = 500.0f;
 	sphere.camera = sphereCamera;
 	SceneLight sphereLight{};
+	sphereLight.type = LightType::Spot;
 	sphereLight.color[0] = 0.1f;
 	sphereLight.color[1] = 0.2f;
 	sphereLight.color[2] = 0.3f;
 	sphereLight.intensity = 2.0f;
+	sphereLight.range = 18.0f;
+	sphereLight.innerConeAngleDegrees = 12.0f;
+	sphereLight.outerConeAngleDegrees = 28.0f;
+	sphereLight.castShadow = false;
 	sphere.light = sphereLight;
 
 	WorldDocumentEntity hullWorld{};
@@ -80,10 +85,29 @@ namespace
 	};
 	hull.body = hullBody;
 
+	WorldDocumentEntity lampWorld{};
+	lampWorld.id = 3;
+	lampWorld.name = "Lamp";
+	lampWorld.hasRenderable = false;
+	SceneEntity lamp{};
+	lamp.id = 3;
+	lamp.transform.position = { 2.0f, 5.0f, -1.0f };
+	SceneLight lampLight{};
+	lampLight.type = LightType::Point;
+	lampLight.color[0] = 1.0f;
+	lampLight.color[1] = 0.8f;
+	lampLight.color[2] = 0.4f;
+	lampLight.intensity = 3.5f;
+	lampLight.range = 14.0f;
+	lampLight.castShadow = false;
+	lamp.light = lampLight;
+
 	document.world.push_back(sphereWorld);
 	document.world.push_back(hullWorld);
+	document.world.push_back(lampWorld);
 	document.entities.push_back(sphere);
 	document.entities.push_back(hull);
+	document.entities.push_back(lamp);
 	return document;
 }
 
@@ -100,7 +124,7 @@ namespace
 	const Result<SceneDocument> readAgain = writtenAgain
 		? ReadSceneDocument(writtenAgain.value)
 		: MakeFail<SceneDocument>(writtenAgain.error.code, writtenAgain.error.message);
-	const bool hullKept = readAgain && readAgain.value.entities.size() == 2
+	const bool hullKept = readAgain && readAgain.value.entities.size() == 3
 		&& readAgain.value.entities[1].body.has_value()
 		&& readAgain.value.entities[1].body->shape.mesh == "builtin:hull"
 		&& readAgain.value.entities[1].body->shape.points.empty()
@@ -112,10 +136,19 @@ namespace
 		&& RoundTripNearlyEqual(readAgain.value.entities[0].camera->nearPlane, 0.2f)
 		&& RoundTripNearlyEqual(readAgain.value.entities[0].camera->farPlane, 500.0f)
 		&& readAgain.value.entities[0].light.has_value()
+		&& readAgain.value.entities[0].light->type == LightType::Spot
 		&& RoundTripNearlyEqual(readAgain.value.entities[0].light->intensity, 2.0f)
 		&& RoundTripNearlyEqual(readAgain.value.entities[0].light->color[2], 0.3f)
+		&& RoundTripNearlyEqual(readAgain.value.entities[0].light->range, 18.0f)
+		&& RoundTripNearlyEqual(readAgain.value.entities[0].light->innerConeAngleDegrees, 12.0f)
+		&& RoundTripNearlyEqual(readAgain.value.entities[0].light->outerConeAngleDegrees, 28.0f)
 		&& !readAgain.value.entities[1].camera.has_value()
-		&& !readAgain.value.entities[1].light.has_value();
+		&& !readAgain.value.entities[1].light.has_value()
+		&& !readAgain.value.world[2].hasRenderable
+		&& readAgain.value.entities[2].mesh.empty()
+		&& readAgain.value.entities[2].light.has_value()
+		&& readAgain.value.entities[2].light->type == LightType::Point
+		&& RoundTripNearlyEqual(readAgain.value.entities[2].light->range, 14.0f);
 	if (!written || !readBack || !writtenAgain || !readAgain || !hullKept)
 	{
 		return FailRuntime(
