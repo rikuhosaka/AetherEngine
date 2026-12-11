@@ -1,6 +1,5 @@
 #pragma once
 
-class World;
-struct WorldSelectionServices;
+#include "Editor/UI/EditorPanel.h"
 
-void DrawOutliner(const World* world, WorldSelectionServices* selection);
+void DrawOutliner(const EditorPanelContext& context);

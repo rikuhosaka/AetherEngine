@@ -8,10 +8,11 @@
 #include <unordered_map>
 #include <vector>
 
-class FrameContext;
 class MaterialSystemServices;
 class RenderResourceServices;
-class RHICommandList;
+class RHIFence;
+class RHICopyCommandList;
+class RHIStagingUploader;
 
 class RenderScene
 {
@@ -24,11 +25,20 @@ public:
 		const RenderFrame& frame,
 		uint32_t frameSlot,
 		uint64_t frameNumber,
-		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIStagingUploader* stagingUploader,
+		RHICopyCommandList* copyCommandList,
+		RHIFence* copyFence,
 		RenderResourceServices& resources);
 
 	[[nodiscard]] const RenderFrameSnapshot& GetSnapshot() const noexcept { return m_snapshot; }
+	[[nodiscard]] bool ArePlaceholdersInitialized() const noexcept { return m_placeholders.IsInitialized(); }
+	[[nodiscard]] bool InitializePlaceholders(
+		RenderResourceServices& resources,
+		RHIStagingUploader* stagingUploader,
+		RHICopyCommandList* copyCommandList,
+		RHIFence* copyFence,
+		const std::filesystem::path& shaderRoot);
+	void AssignPlaceholderCopyFence(RenderResourceServices& resources, uint64_t fenceValue);
 
 private:
 	struct MaterialInstanceCacheEntry

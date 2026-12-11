@@ -28,6 +28,8 @@ struct Mesh
 	VertexLayoutId layoutId = VertexLayoutId::PositionTex;
 	std::vector<SubmeshRange> submeshes{};
 	MeshBounds bounds{};
+	// Copy queue fence that must complete before the graphics queue reads this mesh. 0 when no copy is pending.
+	uint64_t copyFenceValue = 0;
 };
 
 using MeshHandle = Handle<Mesh>;

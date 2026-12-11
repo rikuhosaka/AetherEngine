@@ -117,6 +117,11 @@ Result<void> EngineLoop::Initialize()
 		return postInitResult;
 	}
 
+	if (Engine* engine = SubsystemRegistry::FindCurrent<Engine>())
+	{
+		engine->SetRender(&m_render);
+	}
+
 	if (auto resolveResult = ResolveHosts(); !resolveResult)
 	{
 		ShutdownSession();
@@ -390,8 +395,10 @@ Result<void> EngineLoop::RenderFrame()
 		return MakeOk();
 	}
 
-	const uint32_t width = windowServices != nullptr ? windowServices->clientWidth : 0;
-	const uint32_t height = windowServices != nullptr ? windowServices->clientHeight : 0;
+	// ビューサイズ。Viewport パネルができるまではクライアントサイズを使う。
+	// ウィンドウの Resize はスワップチェインだけを更新する。
+	const uint32_t viewWidth = windowServices != nullptr ? windowServices->clientWidth : 0;
+	const uint32_t viewHeight = windowServices != nullptr ? windowServices->clientHeight : 0;
 	m_context.SetFrameSlot(m_render.GetFrameSlot());
 
 	struct RenderFrame frame{};
@@ -415,14 +422,14 @@ Result<void> EngineLoop::RenderFrame()
 		BuildRenderFrame(
 			*published.world,
 			extractedCamera,
-			width,
-			height,
+			viewWidth,
+			viewHeight,
 			renderPoses,
 			*published.stats,
 			frame);
 	}
 
-	if (auto renderResult = m_render.Render(width, height, frame);
+	if (auto renderResult = m_render.Render(viewWidth, viewHeight, frame);
 		!renderResult)
 	{
 		return renderResult;

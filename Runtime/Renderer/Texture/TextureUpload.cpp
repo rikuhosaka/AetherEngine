@@ -2,12 +2,11 @@
 
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Core/Log/Result.h"
-#include "Runtime/RHI/Common/RHIResource.h"
 #include "Runtime/RHI/Interface/RHIBindlessTextureAllocator.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHICopyCommandList.h"
+#include "Runtime/RHI/Interface/RHIFence.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
-#include "Runtime/RHI/Interface/RHIUploadBuffer.h"
-#include "Runtime/RHI/Interface/RHITexture.h"
+#include "Runtime/RHI/Interface/RHIStagingUploader.h"
 #include "Runtime/AssetData/TextureData.h"
 
 #include <cstring>
@@ -57,8 +56,8 @@ struct MipUploadLayout
 	size_t offset = 0;
 	uint32_t width = 0;
 	uint32_t height = 0;
-	uint32_t rowPitch = 0;
-	uint32_t sourceRowPitch = 0;
+	size_t rowPitch = 0;
+	size_t sourceRowPitch = 0;
 	size_t size = 0;
 };
 
@@ -90,7 +89,6 @@ struct MipUploadLayout
 	std::vector<MipUploadLayout> layouts;
 	layouts.reserve(subresourceCount);
 
-	size_t currentOffset = 0;
 	for (uint32_t subresource = 0; subresource < subresourceCount; ++subresource)
 	{
 		const uint32_t mipIndex = subresource % mipCount;
@@ -112,15 +110,15 @@ struct MipUploadLayout
 		}
 
 		layout.sourceRowPitch = mip.rowPitch != 0
-			? mip.rowPitch
-			: layout.width * bytesPerPixel;
-		layout.rowPitch = static_cast<uint32_t>(
+			? static_cast<size_t>(mip.rowPitch)
+			: static_cast<size_t>(layout.width * bytesPerPixel);
+		layout.rowPitch = static_cast<size_t>(
 			AlignUp(layout.width * bytesPerPixel, kTextureDataPitchAlignment));
-		layout.size = static_cast<size_t>(layout.rowPitch) * layout.height;
+		layout.size = layout.rowPitch * layout.height;
 
 		const size_t requiredSourceBytes =
 			static_cast<size_t>(layout.sourceRowPitch) * (layout.height - 1)
-			+ layout.width * bytesPerPixel;
+			+ static_cast<size_t>(layout.width * bytesPerPixel);
 		if (mip.pixels.size() < requiredSourceBytes)
 		{
 			return FailRuntime<std::vector<MipUploadLayout>>(
@@ -129,10 +127,7 @@ struct MipUploadLayout
 				"Texture upload mip pixel data is too small");
 		}
 
-		currentOffset = AlignUp(currentOffset, kTextureDataPlacementAlignment);
-		layout.offset = currentOffset;
 		layouts.push_back(layout);
-		currentOffset += layout.size;
 	}
 
 	return MakeOk(std::move(layouts));
@@ -172,15 +167,16 @@ TextureUpload::TextureUpload(RHIDevice* device, RHIBindlessTextureAllocator* bin
 
 Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 	const TextureUploadDesc& desc,
-	FrameContext& frameContext,
-	RHICommandList* commandList) const
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence) const
 {
-	if (m_device == nullptr || frameContext.uploadBuffer == nullptr || commandList == nullptr)
+	if (m_device == nullptr || stagingUploader == nullptr || copyCommandList == nullptr)
 	{
 		return FailInternal<std::unique_ptr<Texture>>(
 			LogCategory::Renderer,
 			ErrorCode::InvalidArgument,
-			"Texture upload requires a valid device, upload buffer, and command list");
+			"Texture upload requires a valid device, staging uploader, and copy command list");
 	}
 
 	if (desc.mips.empty() || desc.width == 0 || desc.height == 0)
@@ -219,29 +215,7 @@ Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 	}
 
 	const std::vector<MipUploadLayout>& layouts = layoutsResult.value;
-	const size_t totalUploadSize = layouts.back().offset + layouts.back().size;
-
-	RHIUploadAllocation allocation = frameContext.uploadBuffer->Allocate(
-		totalUploadSize,
-		kTextureDataPlacementAlignment);
-	if (allocation.cpuAddress == nullptr)
-	{
-		return FailRuntime<std::unique_ptr<Texture>>(
-			LogCategory::Renderer,
-			ErrorCode::OutOfMemory,
-			"Upload buffer allocation failed for texture data");
-	}
-
 	const uint32_t bytesPerPixel = BytesPerPixel(desc.format);
-	auto* uploadBase = static_cast<std::byte*>(allocation.cpuAddress);
-	for (uint32_t subresource = 0; subresource < subresourceCount; ++subresource)
-	{
-		WriteMipToUploadBuffer(
-			uploadBase,
-			desc.mips[subresource],
-			layouts[subresource],
-			bytesPerPixel);
-	}
 
 	RHITextureDesc textureDesc{};
 	textureDesc.Width = desc.width;
@@ -264,20 +238,6 @@ Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 	}
 	texture->resource = std::move(textureResult.value);
 
-	for (uint32_t subresource = 0; subresource < subresourceCount; ++subresource)
-	{
-		const MipUploadLayout& layout = layouts[subresource];
-		commandList->CopyTextureRegion(
-			texture->resource.get(),
-			subresource,
-			frameContext.uploadBuffer,
-			allocation.offset + layout.offset,
-			layout.rowPitch,
-			layout.height);
-	}
-
-	commandList->ResourceBarrier(texture->resource.get(), ERHIResourceState::PixelShaderResource);
-
 	if (!desc.cubeMap)
 	{
 		if (m_bindlessTextures == nullptr)
@@ -299,6 +259,37 @@ Result<std::unique_ptr<Texture>> TextureUpload::CreateTexture(
 
 		texture->bindlessAllocator = m_bindlessTextures;
 		texture->bindlessIndex = bindlessIndex;
+	}
+
+	for (uint32_t subresource = 0; subresource < subresourceCount; ++subresource)
+	{
+		const MipUploadLayout& layout = layouts[subresource];
+		const RHIStagingAllocation allocation = stagingUploader->Allocate(
+			layout.size,
+			kTextureDataPlacementAlignment,
+			copyFence);
+		if (allocation.upload == nullptr ||
+			allocation.cpuAddress == nullptr ||
+			allocation.size < layout.size)
+		{
+			return FailRuntime<std::unique_ptr<Texture>>(
+				LogCategory::Renderer,
+				ErrorCode::OutOfMemory,
+				"Upload buffer allocation failed for texture data");
+		}
+
+		WriteMipToUploadBuffer(
+			static_cast<std::byte*>(allocation.cpuAddress),
+			desc.mips[subresource],
+			layout,
+			bytesPerPixel);
+		copyCommandList->CopyTextureRegion(
+			texture->resource.get(),
+			subresource,
+			allocation.upload,
+			allocation.offset,
+			static_cast<uint32_t>(layout.rowPitch),
+			layout.height);
 	}
 
 	return MakeOk(std::move(texture));

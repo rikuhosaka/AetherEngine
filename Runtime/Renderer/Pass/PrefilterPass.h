@@ -7,7 +7,7 @@
 #include <memory>
 
 class PipelineStateCache;
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHIComputeShader;
 class RHIDevice;
 class RHIPipelineState;
@@ -31,7 +31,7 @@ public:
 	// One dispatch per mip. Returns false when the cube was not fully written.
 	[[nodiscard]] bool Execute(
 		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIGraphicsCommandList* commandList,
 		RHITexture* input);
 
 	[[nodiscard]] RHITexture* GetOutput() const noexcept { return m_output.get(); }
@@ -39,7 +39,7 @@ public:
 private:
 	[[nodiscard]] bool EnsureReady();
 	[[nodiscard]] bool EnsureOutput(uint32_t width, uint32_t height, uint32_t arraySize, uint32_t mipLevels);
-	[[nodiscard]] bool DispatchMips(FrameContext& frameContext, RHICommandList* commandList, RHITexture* input);
+	[[nodiscard]] bool DispatchMips(FrameContext& frameContext, RHIGraphicsCommandList* commandList, RHITexture* input);
 
 	RHIDevice* m_device = nullptr;
 	ShaderSystemServices* m_shaderServices = nullptr;

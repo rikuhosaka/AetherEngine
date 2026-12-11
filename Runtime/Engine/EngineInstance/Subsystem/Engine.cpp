@@ -1,5 +1,6 @@
 #include "Runtime/Engine/EngineInstance/Subsystem/Engine.h"
 
+#include "Runtime/Engine/EngineInstance/EditorEdits.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/EditorUiSubsystem.h"
 #include "Runtime/Engine/Application/Subsystem/SubsystemContext.h"
 #include "Runtime/Engine/Application/Subsystem/SubsystemRegistry.h"
@@ -127,8 +128,9 @@ Result<void> Engine::Initialize(SubsystemContext& /*ctx*/)
 	return MakeOk();
 }
 
-void Engine::Tick(SubsystemContext& /*ctx*/, float deltaSeconds)
+void Engine::Tick(SubsystemContext& ctx, float deltaSeconds)
 {
+	ApplyEditorEdits(m_editorWorld, m_edits, m_session, m_content, ctx, m_render);
 	ApplyPlaySession(m_editorWorld, m_gameWorld, m_session, m_content.loaded);
 	m_worldServices.Publish(&GetWorld());
 	GetWorld().Tick(deltaSeconds);
@@ -155,6 +157,8 @@ void Engine::Shutdown(SubsystemContext& /*ctx*/)
 
 	m_content = {};
 	m_session = {};
+	m_edits = {};
 	m_worldServices = {};
 	m_debugStats = {};
+	m_render = nullptr;
 }

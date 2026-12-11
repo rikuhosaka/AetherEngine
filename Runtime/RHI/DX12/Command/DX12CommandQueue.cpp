@@ -76,16 +76,24 @@ bool DX12CommandQueue::IsValid() const
 Result<std::unique_ptr<DX12CommandQueue>> DX12CommandQueue::Create(const DX12Device* dxDevice)
 {
 	return MakeResourceResult(
-		std::unique_ptr<DX12CommandQueue>(new DX12CommandQueue(dxDevice)),
+		std::unique_ptr<DX12CommandQueue>(new DX12CommandQueue(dxDevice, Type::Direct)),
 		"Failed to create command queue");
 }
 
-DX12CommandQueue::DX12CommandQueue(const DX12Device* dxDevice)
+Result<std::unique_ptr<DX12CommandQueue>> DX12CommandQueue::CreateCopy(const DX12Device* dxDevice)
+{
+	return MakeResourceResult(
+		std::unique_ptr<DX12CommandQueue>(new DX12CommandQueue(dxDevice, Type::Copy)),
+		"Failed to create copy command queue");
+}
+
+DX12CommandQueue::DX12CommandQueue(const DX12Device* dxDevice, Type type)
 	: m_impl(std::make_unique<CommandQueueImpl>())
 {
 	ID3D12Device* device = dxDevice->GetImpl()->device.Get();
+	const bool copyQueue = type == Type::Copy;
 	D3D12_COMMAND_QUEUE_DESC queueDesc = {};
-	queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+	queueDesc.Type = copyQueue ? D3D12_COMMAND_LIST_TYPE_COPY : D3D12_COMMAND_LIST_TYPE_DIRECT;
 	queueDesc.Priority = D3D12_COMMAND_QUEUE_PRIORITY_NORMAL;
 	queueDesc.Flags = D3D12_COMMAND_QUEUE_FLAG_NONE;
 	queueDesc.NodeMask = 0;
@@ -96,7 +104,7 @@ DX12CommandQueue::DX12CommandQueue(const DX12Device* dxDevice)
 		return;
 	}
 	m_impl->commandQueue = commandQueue;
-	DX12GpuNaming::SetName(commandQueue.Get(), "Queue/Graphics");
+	DX12GpuNaming::SetName(commandQueue.Get(), copyQueue ? "Queue/Copy" : "Queue/Graphics");
 }
 
 DX12CommandQueue::~DX12CommandQueue()
@@ -113,7 +121,12 @@ void DX12CommandQueue::ExecuteCommandLists(const std::vector<RHICommandList*>& c
 	std::vector<ID3D12CommandList*> dxCommandLists;
 	for (const auto& cmdList : commandLists)
 	{
-		const DX12CommandList* dxCmdList = static_cast<DX12CommandList*>(cmdList);
+		const DX12CommandList* dxCmdList = DX12CommandList::From(cmdList);
+		if (dxCmdList == nullptr || dxCmdList->GetImpl() == nullptr || dxCmdList->GetImpl()->commandList == nullptr)
+		{
+			LOG_ERROR(LogCategory::RHI, "ExecuteCommandLists received a command list without a native list");
+			continue;
+		}
 		dxCommandLists.push_back(dxCmdList->GetImpl()->commandList.Get());
 	}
 	m_impl->commandQueue->ExecuteCommandLists(static_cast<UINT>(dxCommandLists.size()), dxCommandLists.data());

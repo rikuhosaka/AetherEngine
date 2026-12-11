@@ -3,10 +3,12 @@
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/RHI/DX12/Device/DeviceImpl.h"
-#include "Runtime/RHI/DX12/Command/DX12CommandList.h"
+#include "Runtime/RHI/DX12/Command/DX12CopyCommandList.h"
+#include "Runtime/RHI/DX12/Command/DX12GraphicsCommandList.h"
 #include "Runtime/RHI/DX12/Command/DX12CommandQueue.h"
 #include "Runtime/RHI/DX12/Command/DX12SwapChain.h"
 #include "Runtime/RHI/DX12/Memory/DX12Buffer.h"
+#include "Runtime/RHI/DX12/Memory/DX12StagingUploader.h"
 #include "Runtime/RHI/DX12/Memory/DX12UploadBuffer.h"
 #include "Runtime/RHI/DX12/Resource/DX12Texture.h"
 #include "Runtime/RHI/DX12/Resource/DX12VertexShader.h"
@@ -286,14 +288,24 @@ Result<void> DX12Device::Initialize()
 	return MakeOk();
 }
 
-Result<std::unique_ptr<RHICommandList>> DX12Device::CreateCommandList()
+Result<std::unique_ptr<RHIGraphicsCommandList>> DX12Device::CreateCommandList()
 {
-	return CastResourceResult<RHICommandList, DX12CommandList>(DX12CommandList::Create(this));
+	return CastResourceResult<RHIGraphicsCommandList, DX12GraphicsCommandList>(DX12GraphicsCommandList::Create(this));
+}
+
+Result<std::unique_ptr<RHICopyCommandList>> DX12Device::CreateCopyCommandList()
+{
+	return CastResourceResult<RHICopyCommandList, DX12CopyCommandList>(DX12CopyCommandList::Create(this));
 }
 
 Result<std::unique_ptr<RHICommandQueue>> DX12Device::CreateCommandQueue()
 {
 	return CastResourceResult<RHICommandQueue, DX12CommandQueue>(DX12CommandQueue::Create(this));
+}
+
+Result<std::unique_ptr<RHICommandQueue>> DX12Device::CreateCopyCommandQueue()
+{
+	return CastResourceResult<RHICommandQueue, DX12CommandQueue>(DX12CommandQueue::CreateCopy(this));
 }
 
 Result<std::unique_ptr<RHISwapChain>> DX12Device::CreateSwapChain(
@@ -705,6 +717,12 @@ Result<std::unique_ptr<RHIBindlessTextureAllocator>> DX12Device::CreateBindlessT
 Result<std::unique_ptr<RHIUploadBuffer>> DX12Device::CreateUploadBuffer(size_t capacityInBytes)
 {
 	return CastResourceResult<RHIUploadBuffer, DX12UploadBuffer>(DX12UploadBuffer::Create(capacityInBytes, this));
+}
+
+Result<std::unique_ptr<RHIStagingUploader>> DX12Device::CreateStagingUploader(size_t capacityInBytes)
+{
+	return CastResourceResult<RHIStagingUploader, DX12StagingUploader>(
+		DX12StagingUploader::Create(this, capacityInBytes));
 }
 
 Result<std::unique_ptr<RHIDSVAllocator>> DX12Device::CreateDSVAllocator(uint32_t numDescriptors)

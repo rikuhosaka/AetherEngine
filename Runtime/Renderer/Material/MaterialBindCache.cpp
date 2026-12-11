@@ -4,7 +4,7 @@
 #include "Runtime/Renderer/Scene/RenderConstantsLayout.h"
 #include "Runtime/Renderer/Texture/TextureSystemServices.h"
 #include "Runtime/RHI/Common/RHIRootSignatureLayout.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
 #include "Runtime/RHI/Interface/RHITexture.h"
 #include "Runtime/RHI/Interface/RHITransientDescriptorAllocator.h"
@@ -67,7 +67,7 @@ bool ShaderResourceParameterAlreadyBound(
 bool BindShaderResourceTable(
 	RHIDevice* device,
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	const Material& material,
 	const MaterialInstance& instance,
 	TextureSystemServices& textureServices,
@@ -250,7 +250,7 @@ MaterialBindCache::MaterialBindCache(RHIDevice* device)
 
 bool MaterialBindCache::Bind(
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	const Material& material,
 	const MaterialInstance& instance,
 	TextureSystemServices& textureServices,

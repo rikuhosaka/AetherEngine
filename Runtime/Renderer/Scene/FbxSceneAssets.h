@@ -13,9 +13,10 @@
 #include <string>
 #include <vector>
 
-class FrameContext;
 class RenderResourceServices;
-class RHICommandList;
+class RHIStagingUploader;
+class RHICopyCommandList;
+class RHIFence;
 
 struct LitMaterialConstants
 {
@@ -71,8 +72,9 @@ public:
 
 	[[nodiscard]] Result<void> EnsureInitialized(
 		RenderResourceServices& resources,
-		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIStagingUploader* stagingUploader,
+		RHICopyCommandList* copyCommandList,
+		RHIFence* copyFence,
 		const std::filesystem::path& shaderRoot,
 		const SceneModelUpload& model,
 		std::span<const TextureHandle> textures,

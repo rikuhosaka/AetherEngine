@@ -2,6 +2,7 @@
 
 #include "Runtime/Engine/World/DebugStatsServices.h"
 #include "Runtime/Engine/World/SceneContentServices.h"
+#include "Runtime/Engine/World/EditorEditServices.h"
 #include "Runtime/Engine/World/SessionServices.h"
 #include "Runtime/Engine/World/WorldServices.h"
 #include "Runtime/Engine/Application/Subsystem/ISubsystem.h"
@@ -10,10 +11,11 @@
 
 #include <memory>
 
+class EngineRender;
 class SubsystemRegistry;
 
 // 責任: 起動時からある編集用 World と、プレイ中だけのゲーム用 World、セッションと公開用サービスを持つ。
-// 役割: UI が書いた依頼をプレイの開始と終了へ反映し、可変 Tick と固定 Tick を今の World へ渡す。
+// 役割: UI が書いた依頼を、編集の反映とプレイの開始、終了へ分けて処理し、可変 Tick と固定 Tick を今の World へ渡す。
 // 所有: SubsystemRegistry が unique_ptr で持つ。編集用 World は常にメンバ。ゲーム用 World はプレイ中だけ unique_ptr で持つ。
 //       公開されるのは今 Tick している World。他のサブシステムはレジストリからこの Engine を引いて読む。
 class Engine final : public ISubsystem
@@ -31,8 +33,11 @@ public:
 	[[nodiscard]] const World& GetWorld() const;
 	[[nodiscard]] WorldServices& GetWorldServices() noexcept { return m_worldServices; }
 	[[nodiscard]] SessionServices& GetSession() noexcept { return m_session; }
+	[[nodiscard]] EditorEditServices& GetEdits() noexcept { return m_edits; }
 	[[nodiscard]] SceneContentServices& GetSceneContent() noexcept { return m_content; }
 	[[nodiscard]] DebugStatsServices& GetDebugStats() noexcept { return m_debugStats; }
+	// 再読込の GPU アップロードに使う。所有しない。EngineLoop が初期化後に書く。
+	void SetRender(EngineRender* render) noexcept { m_render = render; }
 
 	[[nodiscard]] const char* GetName() const override { return "Engine"; }
 
@@ -55,5 +60,7 @@ private:
 	DebugStatsServices m_debugStats{};
 	WorldServices m_worldServices{};
 	SessionServices m_session{};
+	EditorEditServices m_edits{};
 	SceneContentServices m_content{};
+	EngineRender* m_render = nullptr;
 };

@@ -8,7 +8,9 @@
 
 class FrameContext;
 class RenderResourceServices;
-class RHICommandList;
+class RHIStagingUploader;
+class RHICopyCommandList;
+class RHIFence;
 
 struct RenderPlaceholderResources
 {
@@ -27,13 +29,15 @@ class RenderPlaceholders
 public:
 	[[nodiscard]] bool EnsureInitialized(
 		RenderResourceServices& resources,
-		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIStagingUploader* stagingUploader,
+		RHICopyCommandList* copyCommandList,
+		RHIFence* copyFence,
 		const std::filesystem::path& shaderRoot,
 		std::string* outError = nullptr);
 
 	[[nodiscard]] const RenderPlaceholderResources& Get() const noexcept { return m_resources; }
 	[[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
+	void AssignCopyFence(RenderResourceServices& resources, uint64_t fenceValue);
 
 private:
 	RenderPlaceholderResources m_resources{};

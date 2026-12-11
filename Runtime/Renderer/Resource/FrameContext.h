@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHIUploadBuffer;
 class RHITexture;
 class RHITransientDescriptorAllocator;
@@ -15,7 +15,7 @@ struct FrameContext
 	uint32_t frameIndex = 0;
 	uint64_t fenceValue = 0;
 
-	RHICommandList* graphicsCommandList = nullptr;
+	RHIGraphicsCommandList* graphicsCommandList = nullptr;
 	RHIUploadBuffer* uploadBuffer = nullptr;
 	RHITransientDescriptorAllocator* transientDescriptors = nullptr;
 	RHIBindlessTextureAllocator* bindlessTextures = nullptr;

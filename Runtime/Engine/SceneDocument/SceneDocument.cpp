@@ -1,7 +1,7 @@
 #include "Runtime/Engine/SceneDocument/SceneDocument.h"
 
 #include "Runtime/Engine/SceneDocument/SceneComponentMap.h"
-#include "Runtime/Engine/SceneDocument/Serializer/CameraComponentSerializer.h"
+#include "Runtime/Engine/SceneDocument/SceneComponentRoundTrip.h"
 #include "Runtime/Core/Json/JsonFields.h"
 #include "Runtime/Engine/SceneDocument/Serializer/LightComponentSerializer.h"
 #include "Runtime/Engine/SceneDocument/Serializer/RigidBodySerializer.h"
@@ -155,45 +155,18 @@ using Json = nlohmann::json;
 				"Scene document light-only entity cannot have physics");
 		}
 	}
-	if (const Json* physics = JsonFields::FindField(value, RigidBodySerializer::kKey))
+	if (JsonFields::FindField(value, RigidBodySerializer::kKey) != nullptr && worldEntity.parent != 0)
 	{
-		if (worldEntity.parent != 0)
-		{
-			return FailRuntime<SceneEntity>(
-				LogCategory::ECS,
-				ErrorCode::InvalidArgument,
-				"Scene document physics requires a root entity");
-		}
-
-		Result<SceneRigidBody> body = RigidBodySerializer::Read(*physics);
-		if (!body)
-		{
-			return MakeFail<SceneEntity>(body.error.code, body.error.message);
-		}
-
-		entity.body = std::move(body.value);
+		return FailRuntime<SceneEntity>(
+			LogCategory::ECS,
+			ErrorCode::InvalidArgument,
+			"Scene document physics requires a root entity");
 	}
 
-	if (const Json* camera = JsonFields::FindField(value, CameraComponentSerializer::kKey))
+	const Result<void> components = ReadSceneComponents(entity, value);
+	if (!components)
 	{
-		Result<SceneCamera> component = CameraComponentSerializer::Read(*camera);
-		if (!component)
-		{
-			return MakeFail<SceneEntity>(component.error.code, component.error.message);
-		}
-
-		entity.camera = std::move(component.value);
-	}
-
-	if (const Json* light = JsonFields::FindField(value, LightComponentSerializer::kKey))
-	{
-		Result<SceneLight> component = LightComponentSerializer::Read(*light);
-		if (!component)
-		{
-			return MakeFail<SceneEntity>(component.error.code, component.error.message);
-		}
-
-		entity.light = std::move(component.value);
+		return MakeFail<SceneEntity>(components.error.code, components.error.message);
 	}
 
 	if (model == nullptr && renderable == nullptr && !entity.light.has_value())
@@ -291,20 +264,7 @@ using Json = nlohmann::json;
 			{ "tint", Json::array({ entity.tint[0], entity.tint[1], entity.tint[2], entity.tint[3] }) },
 		});
 	}
-	if (entity.body.has_value())
-	{
-		item[RigidBodySerializer::kKey] = RigidBodySerializer::Write(*entity.body);
-	}
-
-	if (entity.camera.has_value())
-	{
-		item[CameraComponentSerializer::kKey] = CameraComponentSerializer::Write(*entity.camera);
-	}
-
-	if (entity.light.has_value())
-	{
-		item[LightComponentSerializer::kKey] = LightComponentSerializer::Write(*entity.light);
-	}
+	WriteSceneComponents(item, entity);
 
 	return item;
 }
@@ -535,10 +495,7 @@ Result<std::vector<WorldDocumentBinding>> InstantiateScene(
 			}
 		}
 
-		const bool bodyAdded = !entity.body.has_value() || world.Add<RigidBody>(binding->entity, ToRigidBody(*entity.body));
-		const bool cameraAdded = !entity.camera.has_value() || world.Add<CameraComponent>(binding->entity, ToCameraComponent(*entity.camera));
-		const bool lightAdded = !entity.light.has_value() || world.Add<LightComponent>(binding->entity, ToLightComponent(*entity.light));
-		if (!bodyAdded || !cameraAdded || !lightAdded)
+		if (!InstantiateSceneComponents(world, binding->entity, entity))
 		{
 			Rollback(world, spawned.value);
 			return FailRuntime<std::vector<WorldDocumentBinding>>(

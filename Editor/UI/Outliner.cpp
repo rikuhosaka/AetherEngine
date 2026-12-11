@@ -30,7 +30,7 @@ void DrawEntity(const World& world, EntityId id, WorldSelectionServices* selecti
 	{
 		flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
 	}
-	if (selection != nullptr && selection->selected == id)
+	if (selection != nullptr && ContainsSelection(*selection, id))
 	{
 		flags |= ImGuiTreeNodeFlags_Selected;
 	}
@@ -44,7 +44,14 @@ void DrawEntity(const World& world, EntityId id, WorldSelectionServices* selecti
 		: ImGui::TreeNodeEx("##entity", flags, "%.*s", static_cast<int>(name.size()), name.data());
 	if (selection != nullptr && ImGui::IsItemClicked())
 	{
-		selection->selected = id;
+		if (ImGui::GetIO().KeyCtrl)
+		{
+			ToggleSelected(*selection, id);
+		}
+		else
+		{
+			SelectOnly(*selection, id);
+		}
 	}
 
 	if (open && !leaf)
@@ -61,11 +68,38 @@ void DrawEntity(const World& world, EntityId id, WorldSelectionServices* selecti
 }
 } // namespace
 
-void DrawOutliner(const World* world, WorldSelectionServices* selection)
+void RemoveDeadSelection(const World* world, WorldSelectionServices& selection)
 {
-	if (selection != nullptr && (world == nullptr || !world->IsAlive(selection->selected)))
+	if (world == nullptr)
 	{
-		selection->selected = {};
+		ClearWorldSelection(selection);
+		return;
+	}
+
+	std::vector<EntityId> alive;
+	alive.reserve(selection.selected.size());
+	for (const EntityId id : selection.selected)
+	{
+		if (world->IsAlive(id))
+		{
+			alive.push_back(id);
+		}
+	}
+
+	selection.selected = std::move(alive);
+	if (!ContainsSelection(selection, selection.primary))
+	{
+		selection.primary = selection.selected.empty() ? EntityId{} : selection.selected.back();
+	}
+}
+
+void DrawOutliner(const EditorPanelContext& context)
+{
+	const World* world = context.world;
+	WorldSelectionServices* selection = context.selection;
+	if (selection != nullptr)
+	{
+		RemoveDeadSelection(world, *selection);
 	}
 
 	ImGui::Begin("Outliner");

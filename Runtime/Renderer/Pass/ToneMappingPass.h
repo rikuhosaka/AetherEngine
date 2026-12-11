@@ -7,7 +7,7 @@
 #include <memory>
 
 class PipelineStateCache;
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHIDevice;
 class RHIPixelShader;
 class RHIPipelineState;
@@ -28,7 +28,7 @@ public:
 		const std::filesystem::path& compiledShaderRoot,
 		ShaderSourcePolicy shaderSourcePolicy);
 
-	void Execute(FrameContext& frameContext, RHICommandList* commandList);
+	void Execute(FrameContext& frameContext, RHIGraphicsCommandList* commandList);
 
 private:
 	[[nodiscard]] bool EnsureReady();

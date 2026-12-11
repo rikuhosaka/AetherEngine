@@ -1,6 +1,7 @@
 #include "Runtime/Engine/SceneDocument/SceneCapture.h"
 
 #include "Runtime/Engine/SceneDocument/SceneComponentMap.h"
+#include "Runtime/Engine/SceneDocument/SceneComponentRoundTrip.h"
 #include "Runtime/Engine/World/Component/DocumentEntityId.h"
 #include "Runtime/Engine/World/World.h"
 #include "Runtime/Renderer/Scene/FbxSceneAssets.h"
@@ -138,32 +139,7 @@ Result<SceneDocument> CaptureScene(const World& world, const SceneDocument& auth
 		{
 			CopyLiveTint(*renderable, capturedEntity.tint);
 		}
-		if (const RigidBody* body = world.Get<RigidBody>(entity))
-		{
-			capturedEntity.body = ToSceneRigidBody(*body);
-		}
-		else
-		{
-			capturedEntity.body.reset();
-		}
-
-		if (const CameraComponent* camera = world.Get<CameraComponent>(entity))
-		{
-			capturedEntity.camera = ToSceneCamera(*camera);
-		}
-		else
-		{
-			capturedEntity.camera.reset();
-		}
-
-		if (const LightComponent* light = world.Get<LightComponent>(entity))
-		{
-			capturedEntity.light = ToSceneLight(*light);
-		}
-		else
-		{
-			capturedEntity.light.reset();
-		}
+		CaptureSceneComponents(capturedEntity, world, entity);
 
 		captured.world.push_back(std::move(capturedWorld));
 		captured.entities.push_back(std::move(capturedEntity));

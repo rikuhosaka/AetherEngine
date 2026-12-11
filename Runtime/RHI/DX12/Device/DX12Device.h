@@ -17,8 +17,10 @@ public:
 	Result<void> Initialize() override;
 
 	// Resource Command Creation
-	Result<std::unique_ptr<RHICommandList>> CreateCommandList() override;
+	Result<std::unique_ptr<RHIGraphicsCommandList>> CreateCommandList() override;
+	Result<std::unique_ptr<RHICopyCommandList>> CreateCopyCommandList() override;
 	Result<std::unique_ptr<RHICommandQueue>> CreateCommandQueue() override;
+	Result<std::unique_ptr<RHICommandQueue>> CreateCopyCommandQueue() override;
 	Result<std::unique_ptr<RHISwapChain>> CreateSwapChain(
 		HWND hwnd,
 		uint32_t width,
@@ -82,6 +84,7 @@ public:
 	Result<std::unique_ptr<RHIRTVAllocator>> CreateRTVAllocator(uint32_t numDescriptors) override;
 
 	Result<std::unique_ptr<RHIUploadBuffer>> CreateUploadBuffer(size_t capacityInBytes) override;
+	Result<std::unique_ptr<RHIStagingUploader>> CreateStagingUploader(size_t capacityInBytes) override;
 
 	// Pipeline Creation
 	Result<std::unique_ptr<RHIRootSignature>> CreateRootSignature(const RHIRootSignatureLayout& layout) override;
@@ -107,6 +110,8 @@ protected:
 	DeviceImpl* GetImpl() const;
 
 	friend class DX12CommandList;
+	friend class DX12GraphicsCommandList;
+	friend class DX12CopyCommandList;
 	friend class DX12CommandQueue;
 	friend class DX12SwapChain;
 	friend class DX12Buffer;
@@ -119,6 +124,7 @@ protected:
 	friend class DX12PipelineState;
 	friend class DX12Fence;
 	friend class DX12UploadBuffer;
+	friend class DX12StagingUploader;
 	friend class DX12ImGui;
 	friend class DX12BindlessTextureAllocator;
 

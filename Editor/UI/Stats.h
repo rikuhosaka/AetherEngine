@@ -1,5 +1,5 @@
 #pragma once
 
-class SubsystemContext;
+#include "Editor/UI/EditorPanel.h"
 
-void DrawStats(SubsystemContext& ctx);
+void DrawStats(const EditorPanelContext& context);

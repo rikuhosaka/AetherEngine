@@ -122,7 +122,7 @@
       },
       "transform": {
         "position": [
-          0.0,
+          3.0,
           4.0,
           0.0
         ],
@@ -232,14 +232,14 @@
     },
     {
       "id": 6,
+      "model": "Models/Paladin J Nordstrom.fbx",
       "name": "Paladin",
       "parent": null,
-      "model": "Models/Paladin J Nordstrom.fbx",
       "transform": {
         "position": [
-          2.4992654,
-          1.7999816,
-          2.49905
+          2.499265432357788,
+          1.7999815940856934,
+          2.4990499019622803
         ],
         "rotation": [
           0.0,
@@ -248,21 +248,21 @@
           1.0
         ],
         "scale": [
-          1.0432115,
-          1.0432115,
-          1.0432115
+          1.0432114601135254,
+          1.0432114601135254,
+          1.0432114601135254
         ]
       }
     },
     {
       "id": 7,
+      "model": "Models/pocket_watch_2k.gltf/pocket_watch_2k.gltf",
       "name": "PocketWatch",
       "parent": null,
-      "model": "Models/pocket_watch_2k.gltf/pocket_watch_2k.gltf",
       "transform": {
         "position": [
           -2.5,
-          1.2,
+          1.2000000476837158,
           2.5
         ],
         "rotation": [
@@ -276,6 +276,184 @@
           50.0,
           50.0
         ]
+      }
+    },
+    {
+      "id": 8,
+      "name": "Sun",
+      "parent": null,
+      "transform": {
+        "position": [
+          0.0,
+          10.0,
+          0.0
+        ],
+        "rotation": [
+          0.610254807,
+          0.183076442,
+          0.0,
+          0.77076072
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "light": {
+        "type": "directional",
+        "color": [
+          1.0,
+          0.97,
+          0.92
+        ],
+        "intensity": 1.2,
+        "castShadow": true,
+        "enabled": true
+      }
+    },
+    {
+      "id": 9,
+      "name": "PointLightA",
+      "parent": null,
+      "transform": {
+        "position": [
+          -4.0,
+          2.5,
+          0.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "light": {
+        "type": "point",
+        "color": [
+          1.0,
+          0.45,
+          0.15
+        ],
+        "intensity": 40.0,
+        "range": 12.0,
+        "castShadow": false,
+        "enabled": true
+      }
+    },
+    {
+      "id": 10,
+      "name": "PointLightB",
+      "parent": null,
+      "transform": {
+        "position": [
+          4.0,
+          2.8,
+          1.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "light": {
+        "type": "point",
+        "color": [
+          0.35,
+          0.65,
+          1.0
+        ],
+        "intensity": 36.0,
+        "range": 12.0,
+        "castShadow": false,
+        "enabled": true
+      }
+    },
+    {
+      "id": 11,
+      "name": "SpotLightA",
+      "parent": null,
+      "transform": {
+        "position": [
+          -3.0,
+          5.5,
+          3.5
+        ],
+        "rotation": [
+          0.75715964,
+          0.412996167,
+          0.0,
+          0.50610616
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "light": {
+        "type": "spot",
+        "color": [
+          1.0,
+          0.92,
+          0.75
+        ],
+        "intensity": 80.0,
+        "range": 16.0,
+        "innerConeAngle": 12.0,
+        "outerConeAngle": 28.0,
+        "castShadow": false,
+        "enabled": true
+      }
+    },
+    {
+      "id": 12,
+      "name": "SpotLightB",
+      "parent": null,
+      "transform": {
+        "position": [
+          2.5,
+          4.5,
+          -3.0
+        ],
+        "rotation": [
+          0.43554231,
+          -0.24196795,
+          0.0,
+          0.86703772
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "light": {
+        "type": "spot",
+        "color": [
+          0.65,
+          0.82,
+          1.0
+        ],
+        "intensity": 70.0,
+        "range": 14.0,
+        "innerConeAngle": 10.0,
+        "outerConeAngle": 26.0,
+        "castShadow": false,
+        "enabled": true
       }
     }
   ],

@@ -14,6 +14,9 @@
 #include "Runtime/Renderer/Texture/TextureSystemServices.h"
 #include "Runtime/Renderer/Texture/TextureUpload.h"
 #include "Runtime/RHI/Common/RHIInput.h"
+#include "Runtime/RHI/Interface/RHIStagingUploader.h"
+#include "Runtime/RHI/Interface/RHICopyCommandList.h"
+#include "Runtime/RHI/Interface/RHIFence.h"
 
 #include <array>
 #include <cmath>
@@ -160,14 +163,15 @@ Result<void> RunRendererResourceSmokeLayoutTests()
 
 RendererResourceSmokeResult BuildRendererResourceSmokeScene(
 	Renderer& renderer,
-	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence,
 	const std::filesystem::path& shaderRoot)
 {
 	RendererResourceSmokeResult result{};
 
 	RenderResourceServices* resources = renderer.GetResourceServices();
-	if (resources == nullptr || commandList == nullptr)
+	if (resources == nullptr || stagingUploader == nullptr || copyCommandList == nullptr || copyFence == nullptr)
 	{
 		result.error = "Renderer resource services are not initialized";
 		return result;
@@ -213,8 +217,9 @@ RendererResourceSmokeResult BuildRendererResourceSmokeScene(
 
 	const Result<MeshHandle> meshResult = resources->GetMeshServices().UploadMesh(
 		meshDesc,
-		frameContext,
-		commandList);
+		stagingUploader,
+		copyCommandList,
+		copyFence);
 	if (!meshResult)
 	{
 		result.error = meshResult.error.message;
@@ -240,8 +245,9 @@ RendererResourceSmokeResult BuildRendererResourceSmokeScene(
 
 	const Result<TextureHandle> textureResult = resources->GetTextureServices().UploadTexture(
 		textureDesc,
-		frameContext,
-		commandList);
+		stagingUploader,
+		copyCommandList,
+		copyFence);
 	if (!textureResult)
 	{
 		result.error = textureResult.error.message;

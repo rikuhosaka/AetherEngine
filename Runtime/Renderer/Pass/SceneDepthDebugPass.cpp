@@ -13,7 +13,7 @@
 #include "Runtime/Renderer/ShaderSystem/Compiler/ShaderType.h"
 #include "Runtime/Renderer/ShaderSystem/ShaderSystemServices.h"
 #include "Runtime/RHI/Common/RHIPipelineStateLayout.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 #include "Runtime/RHI/Common/RHIScopedDebugEvent.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
 #include "Runtime/RHI/Interface/RHIShader.h"
@@ -112,7 +112,7 @@ void SceneDepthDebugPass::Configure(
 	m_shaderSourcePolicy = shaderSourcePolicy;
 }
 
-void SceneDepthDebugPass::Execute(FrameContext& frameContext, RHICommandList* commandList)
+void SceneDepthDebugPass::Execute(FrameContext& frameContext, RHIGraphicsCommandList* commandList)
 {
 	if (commandList == nullptr || frameContext.depthTexture == nullptr)
 	{

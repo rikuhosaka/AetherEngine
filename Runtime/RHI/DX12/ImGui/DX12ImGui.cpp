@@ -1,7 +1,7 @@
 #include "Runtime/RHI/DX12/ImGui/DX12ImGui.h"
 
 #include "Runtime/RHI/DX12/Command/CommandImpl.h"
-#include "Runtime/RHI/DX12/Command/DX12CommandList.h"
+#include "Runtime/RHI/DX12/Command/DX12GraphicsCommandList.h"
 #include "Runtime/RHI/DX12/Command/DX12CommandQueue.h"
 #include "Runtime/RHI/DX12/Common/DX12Result.h"
 #include "Runtime/RHI/DX12/Debug/DX12GpuNaming.h"
@@ -238,7 +238,7 @@ void DX12ImGui::Draw(RHICommandList* commandList)
 		return;
 	}
 
-	auto* dxCommandList = static_cast<DX12CommandList*>(commandList);
+	auto* dxCommandList = static_cast<DX12GraphicsCommandList*>(commandList);
 	if (!dxCommandList->IsRecording() || dxCommandList->GetImpl() == nullptr
 		|| dxCommandList->GetImpl()->commandList == nullptr)
 	{

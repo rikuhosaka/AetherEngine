@@ -19,6 +19,9 @@ public:
 	void TransitionResource(ERHIResourceState newState, const RHICommandList* commandList) override;
 
 	[[nodiscard]] bool IsValid() const;
+	[[nodiscard]] void* GetMappedBase() const { return m_mappedBase; }
+	[[nodiscard]] uint64_t GetGpuVirtualAddress() const { return m_gpuVirtualAddress; }
+	[[nodiscard]] size_t GetCapacity() const { return m_capacity; }
 
 private:
 	explicit DX12UploadBuffer(size_t capacityInBytes, const DX12Device* dxDevice);

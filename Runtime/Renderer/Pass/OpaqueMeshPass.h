@@ -10,7 +10,7 @@ class MaterialSystemServices;
 class MeshSystemServices;
 class PipelineStateCache;
 class RootSignatureCache;
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHITexture;
 
 class OpaqueMeshPass
@@ -18,7 +18,7 @@ class OpaqueMeshPass
 public:
 	static void Execute(
 		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIGraphicsCommandList* commandList,
 		const RenderFrameSnapshot& snapshot,
 		std::span<const RenderItem> items,
 		MeshSystemServices& meshServices,

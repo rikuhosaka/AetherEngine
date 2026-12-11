@@ -3,10 +3,10 @@
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/RHI/Common/RHIResource.h"
-#include "Runtime/RHI/Interface/RHIBuffer.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIStagingUploader.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
-#include "Runtime/RHI/Interface/RHIUploadBuffer.h"
+#include "Runtime/RHI/Interface/RHICopyCommandList.h"
+#include "Runtime/RHI/Interface/RHIFence.h"
 
 namespace
 {
@@ -23,15 +23,16 @@ MeshUpload::MeshUpload(RHIDevice* device)
 
 Result<std::unique_ptr<Mesh>> MeshUpload::CreateMesh(
 	const MeshUploadDesc& desc,
-	FrameContext& frameContext,
-	RHICommandList* commandList) const
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence) const
 {
-	if (m_device == nullptr || frameContext.uploadBuffer == nullptr || commandList == nullptr)
+	if (m_device == nullptr || stagingUploader == nullptr || copyCommandList == nullptr)
 	{
 		return FailInternal<std::unique_ptr<Mesh>>(
 			LogCategory::Renderer,
 			ErrorCode::InvalidArgument,
-			"Mesh upload requires a valid device, upload buffer, and command list");
+			"Mesh upload requires a valid device, staging uploader, and copy command list");
 	}
 
 	const size_t vertexBytes = desc.vertices.size();
@@ -44,9 +45,14 @@ Result<std::unique_ptr<Mesh>> MeshUpload::CreateMesh(
 			"Mesh upload requires non-empty vertex and index data");
 	}
 
-	RHIUploadAllocation vertexAllocation = frameContext.uploadBuffer->Allocate(vertexBytes, 16);
-	RHIUploadAllocation indexAllocation = frameContext.uploadBuffer->Allocate(indexBytes, 16);
-	if (vertexAllocation.cpuAddress == nullptr || indexAllocation.cpuAddress == nullptr)
+	RHIStagingAllocation vertexAllocation = stagingUploader->Allocate(vertexBytes, 16, copyFence);
+	RHIStagingAllocation indexAllocation = stagingUploader->Allocate(indexBytes, 16, copyFence);
+	if (vertexAllocation.upload == nullptr ||
+		indexAllocation.upload == nullptr ||
+		vertexAllocation.cpuAddress == nullptr ||
+		indexAllocation.cpuAddress == nullptr ||
+		vertexAllocation.size < vertexBytes ||
+		indexAllocation.size < indexBytes)
 	{
 		return FailRuntime<std::unique_ptr<Mesh>>(
 			LogCategory::Renderer,
@@ -90,24 +96,18 @@ Result<std::unique_ptr<Mesh>> MeshUpload::CreateMesh(
 	mesh->submeshes = desc.submeshes;
 	mesh->bounds = desc.bounds;
 
-	commandList->ResourceBarrier(mesh->vertexBuffer.get(), ERHIResourceState::CopyDest);
-	commandList->ResourceBarrier(mesh->indexBuffer.get(), ERHIResourceState::CopyDest);
-
-	commandList->CopyBufferRegion(
+	copyCommandList->CopyBufferRegion(
 		mesh->vertexBuffer.get(),
 		0,
-		frameContext.uploadBuffer,
+		vertexAllocation.upload,
 		vertexAllocation.offset,
 		vertexBytes);
-	commandList->CopyBufferRegion(
+	copyCommandList->CopyBufferRegion(
 		mesh->indexBuffer.get(),
 		0,
-		frameContext.uploadBuffer,
+		indexAllocation.upload,
 		indexAllocation.offset,
 		indexBytes);
-
-	commandList->ResourceBarrier(mesh->vertexBuffer.get(), ERHIResourceState::VertexAndConstantBuffer);
-	commandList->ResourceBarrier(mesh->indexBuffer.get(), ERHIResourceState::IndexBuffer);
 
 	if (mesh->submeshes.empty() && desc.indexCount > 0)
 	{

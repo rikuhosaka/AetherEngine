@@ -20,9 +20,16 @@ public:
 	[[nodiscard]] bool IsValid() const;
 
 protected:
-	DX12CommandQueue(const DX12Device* dxDevice);
+	enum class Type
+	{
+		Direct,
+		Copy,
+	};
+
+	DX12CommandQueue(const DX12Device* dxDevice, Type type);
 
 	static Result<std::unique_ptr<DX12CommandQueue>> Create(const DX12Device* dxDevice);
+	static Result<std::unique_ptr<DX12CommandQueue>> CreateCopy(const DX12Device* dxDevice);
 
 	std::unique_ptr<CommandQueueImpl> m_impl = nullptr;
 

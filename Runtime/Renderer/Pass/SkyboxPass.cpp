@@ -14,7 +14,7 @@
 #include "Runtime/Renderer/ShaderSystem/ShaderSystemServices.h"
 #include "Runtime/RHI/Common/RHIPipelineStateLayout.h"
 #include "Runtime/RHI/Interface/RHITexture.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 #include "Runtime/RHI/Common/RHIScopedDebugEvent.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
 #include "Runtime/RHI/Interface/RHIShader.h"
@@ -191,7 +191,7 @@ void SkyboxPass::Configure(
 
 void SkyboxPass::Execute(
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	RHITexture* environment,
 	const FrameConstants& frameConstants)
 {

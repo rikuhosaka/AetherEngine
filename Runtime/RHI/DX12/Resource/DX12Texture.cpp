@@ -43,8 +43,9 @@ DX12Texture::DX12Texture(const RHITextureDesc& desc, const DX12Device* dxDevice)
 
     D3D12_RESOURCE_FLAGS flag = ToResourceFlags(desc.Usage);
 
-	D3D12_RESOURCE_STATES initialState = ToResourceState(ERHIResourceState::CopyDest);
-	m_impl->SetInitialState(ERHIResourceState::CopyDest);
+	// Copy queues require a texture copy destination in COMMON. Render targets and depth stay in their clear states.
+	D3D12_RESOURCE_STATES initialState = D3D12_RESOURCE_STATE_COMMON;
+	m_impl->SetInitialState(ERHIResourceState::Common);
 
     D3D12_CLEAR_VALUE clearValue{};
     D3D12_CLEAR_VALUE* pClearValue = nullptr;

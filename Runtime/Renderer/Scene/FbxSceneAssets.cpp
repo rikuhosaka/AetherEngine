@@ -9,12 +9,13 @@
 #include "Runtime/Renderer/Resource/RenderResourceServices.h"
 #include "Runtime/Renderer/Scene/RenderConstantsLayout.h"
 #include "Runtime/RHI/Common/RHIInput.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHICopyCommandList.h"
+#include "Runtime/RHI/Interface/RHIFence.h"
+#include "Runtime/RHI/Interface/RHIStagingUploader.h"
 
 #include <DirectXMath.h>
 
 #include <cstring>
-#include <utility>
 #include <vector>
 
 namespace
@@ -66,8 +67,9 @@ FbxSceneAssets::~FbxSceneAssets() = default;
 
 Result<void> FbxSceneAssets::EnsureInitialized(
 	RenderResourceServices& resources,
-	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence,
 	const std::filesystem::path& shaderRoot,
 	const SceneModelUpload& model,
 	std::span<const TextureHandle> textures,
@@ -78,10 +80,10 @@ Result<void> FbxSceneAssets::EnsureInitialized(
 		return MakeOk();
 	}
 
-	if (commandList == nullptr)
+	if (stagingUploader == nullptr || copyCommandList == nullptr || copyFence == nullptr)
 	{
 		return FailInternal(LogCategory::Core, ErrorCode::InvalidArgument,
-			"FbxSceneAssets requires a valid command list");
+			"FbxSceneAssets requires a valid staging uploader, copy command list, and copy fence");
 	}
 
 	if (shaderRoot.empty())
@@ -108,11 +110,12 @@ Result<void> FbxSceneAssets::EnsureInitialized(
 	{
 		const Result<MeshHandle> meshResult = resources.GetMeshServices().UploadMesh(
 			meshDesc,
-			frameContext,
-			commandList);
+			stagingUploader,
+			copyCommandList,
+			copyFence);
 		if (!meshResult)
 		{
-			return MakeFail(meshResult.error.code, meshResult.error.message);
+			return MakeFail<void>(meshResult.error.code, meshResult.error.message.c_str());
 		}
 
 		uploadedMeshes.push_back(meshResult.value);

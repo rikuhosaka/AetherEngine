@@ -9,7 +9,9 @@
 #include <span>
 
 class RHIDevice;
-
+class RHIStagingUploader;
+class RHIFence;
+class RHICopyCommandList;
 struct MeshUploadDesc
 {
 	std::span<const std::byte> vertices{};
@@ -33,8 +35,9 @@ public:
 
 	[[nodiscard]] Result<std::unique_ptr<Mesh>> CreateMesh(
 		const MeshUploadDesc& desc,
-		FrameContext& frameContext,
-		RHICommandList* commandList) const;
+		RHIStagingUploader* stagingUploader,
+		RHICopyCommandList* copyCommandList,
+		RHIFence* copyFence) const;
 
 private:
 	RHIDevice* m_device = nullptr;

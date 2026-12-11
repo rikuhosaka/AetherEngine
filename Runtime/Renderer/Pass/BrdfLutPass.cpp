@@ -14,7 +14,7 @@
 #include "Runtime/RHI/Common/RHIPipelineStateLayout.h"
 #include "Runtime/RHI/Common/RHIResource.h"
 #include "Runtime/RHI/Common/RHITexture.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 #include "Runtime/RHI/Common/RHIScopedDebugEvent.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
 #include "Runtime/RHI/Interface/RHIShader.h"
@@ -167,7 +167,7 @@ void BrdfLutPass::Configure(
 	m_shaderSourcePolicy = shaderSourcePolicy;
 }
 
-bool BrdfLutPass::Execute(FrameContext& frameContext, RHICommandList* commandList)
+bool BrdfLutPass::Execute(FrameContext& frameContext, RHIGraphicsCommandList* commandList)
 {
 	if (m_generated)
 	{

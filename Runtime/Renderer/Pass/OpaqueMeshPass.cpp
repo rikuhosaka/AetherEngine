@@ -9,7 +9,7 @@
 #include "Runtime/Renderer/Pipeline/PipelineStateCache.h"
 #include "Runtime/Renderer/Pipeline/RootSignatureCache.h"
 #include "Runtime/Renderer/Scene/RenderConstantsLayout.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
 #include "Runtime/RHI/Common/RHIScopedDebugEvent.h"
 
@@ -20,7 +20,7 @@ constexpr uint32_t kTriangleListTopology = 4;
 
 void OpaqueMeshPass::Execute(
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	const RenderFrameSnapshot& snapshot,
 	std::span<const RenderItem> items,
 	MeshSystemServices& meshServices,

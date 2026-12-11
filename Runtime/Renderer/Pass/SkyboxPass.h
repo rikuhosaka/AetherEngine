@@ -8,7 +8,7 @@
 #include <memory>
 
 class PipelineStateCache;
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHIDevice;
 class RHIPixelShader;
 class RHIPipelineState;
@@ -32,7 +32,7 @@ public:
 
 	void Execute(
 		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIGraphicsCommandList* commandList,
 		RHITexture* environment,
 		const FrameConstants& frameConstants);
 

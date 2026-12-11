@@ -20,7 +20,10 @@
 class PipelineStateCache;
 class RHIBindlessTextureAllocator;
 class RHIDevice;
-class RHICommandList;
+class RHIGraphicsCommandList;
+class RHIFence;
+class RHIStagingUploader;
+class RHICopyCommandList;
 class RenderResourceServices;
 class RootSignatureCache;
 class ShaderSystemServices;
@@ -39,13 +42,17 @@ public:
 	void SetEnvironmentCube(TextureHandle environmentCube);
 
 	void BeginFrame(uint32_t frameSlot, uint64_t frameNumber);
-	void BuildScene(RHICommandList* commandList, const RenderFrame& frame);
-	void RenderShadow(RHICommandList* commandList);
-	void PrepareIbl(RHICommandList* commandList);
-	void Render(RHICommandList* commandList);
-	void DrawToneMapping(RHICommandList* commandList);
-	void DrawSceneDepthDebug(RHICommandList* commandList);
-	void DispatchCompute(RHICommandList* commandList, RHITexture* input);
+	void BuildScene(
+		RHIStagingUploader* stagingUploader, 
+		RHICopyCommandList* copyCommandList, 
+		RHIFence* copyFence, 
+		const RenderFrame& frame);
+	void RenderShadow(RHIGraphicsCommandList* commandList);
+	void PrepareIbl(RHIGraphicsCommandList* commandList);
+	void Render(RHIGraphicsCommandList* commandList);
+	void DrawToneMapping(RHIGraphicsCommandList* commandList);
+	void DrawSceneDepthDebug(RHIGraphicsCommandList* commandList);
+	void DispatchCompute(RHIGraphicsCommandList* commandList, RHITexture* input);
 	void EndFrame();
 
 	[[nodiscard]] RHITexture* GetComputeOutput() const noexcept { return m_compute.GetOutput(); }
@@ -53,6 +60,14 @@ public:
 	[[nodiscard]] RHITexture* GetBrdfLut() const noexcept { return m_brdfLut.GetOutput(); }
 
 	[[nodiscard]] bool IsSceneBuilt() const noexcept { return m_sceneBuilt; }
+	[[nodiscard]] bool ArePlaceholdersInitialized() const noexcept { return m_scene.ArePlaceholdersInitialized(); }
+	[[nodiscard]] bool InitializePlaceholders(
+		RHIStagingUploader* stagingUploader,
+		RHICopyCommandList* copyCommandList,
+		RHIFence* copyFence);
+	void AssignPlaceholderCopyFence(uint64_t fenceValue);
+	// Copy fence the graphics queue must wait for before executing this frame's command list.
+	[[nodiscard]] uint64_t GetGraphicsCopyFenceValue() const;
 
 	[[nodiscard]] RenderScene& GetScene() noexcept { return m_scene; }
 	[[nodiscard]] const RenderScene& GetScene() const noexcept { return m_scene; }

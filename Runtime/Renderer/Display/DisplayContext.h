@@ -13,7 +13,7 @@ class RHISwapChain;
 class RHIRTVAllocator;
 class RHIDSVAllocator;
 class RHITexture;
-class RHICommandList;
+class RHIGraphicsCommandList;
 
 class DisplayContext
 {
@@ -29,10 +29,10 @@ public:
 	Result<void> Resize(uint32_t width, uint32_t height);
 
 	void BeginFrame(FrameContext& frameContext);
-	void BeginMainRenderPass(FrameContext& frameContext, RHICommandList* commandList);
-	void PrepareSceneDepthForRead(FrameContext& frameContext, RHICommandList* commandList);
-	void BeginBackBufferPass(FrameContext& frameContext, RHICommandList* commandList);
-	void EndMainRenderPass(FrameContext& frameContext, RHICommandList* commandList);
+	void BeginMainRenderPass(FrameContext& frameContext, RHIGraphicsCommandList* commandList);
+	void PrepareSceneDepthForRead(FrameContext& frameContext, RHIGraphicsCommandList* commandList);
+	void BeginBackBufferPass(FrameContext& frameContext, RHIGraphicsCommandList* commandList);
+	void EndMainRenderPass(FrameContext& frameContext, RHIGraphicsCommandList* commandList);
 	void Present(uint32_t syncInterval = 1, uint32_t flags = 0);
 
 	[[nodiscard]] RHISwapChain* GetSwapChain() noexcept { return m_swapChain.get(); }

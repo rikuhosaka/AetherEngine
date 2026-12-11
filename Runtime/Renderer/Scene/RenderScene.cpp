@@ -11,6 +11,9 @@
 #include "Runtime/Renderer/Resource/RenderResourceServices.h"
 #include "Runtime/Renderer/ShaderSystem/Reflection/ShaderReflectionTypes.h"
 #include "Runtime/Renderer/Texture/TextureSystemServices.h"
+#include "Runtime/RHI/Interface/RHIStagingUploader.h"
+#include "Runtime/RHI/Interface/RHICopyCommandList.h"
+#include "Runtime/RHI/Interface/RHIFence.h"
 
 #include <DirectXMath.h>
 
@@ -391,6 +394,33 @@ bool ConstantBuffersEqual(
 
 } // namespace
 
+bool RenderScene::InitializePlaceholders(
+	RenderResourceServices& resources,
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence,
+	const std::filesystem::path& shaderRoot)
+{
+	std::string error;
+	const bool initialized = m_placeholders.EnsureInitialized(
+		resources,
+		stagingUploader,
+		copyCommandList,
+		copyFence,
+		shaderRoot,
+		&error);
+	if (!initialized)
+	{
+		LOG_ERROR(LogCategory::Renderer, error.empty() ? "Failed to initialize render placeholders" : error);
+	}
+	return initialized;
+}
+
+void RenderScene::AssignPlaceholderCopyFence(RenderResourceServices& resources, uint64_t fenceValue)
+{
+	m_placeholders.AssignCopyFence(resources, fenceValue);
+}
+
 void RenderScene::BeginFrame()
 {
 	m_snapshot.opaqueItems.clear();
@@ -400,14 +430,16 @@ void RenderScene::BeginFrame()
 	m_snapshot.hasView = false;
 	m_snapshot.hasLighting = false;
 	m_snapshot.hasShadowLight = false;
+	m_snapshot.copyFenceValue = 0;
 }
 
 void RenderScene::Build(
 	const RenderFrame& frame,
 	uint32_t frameSlot,
 	uint64_t frameNumber,
-	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence,
 	RenderResourceServices& resources)
 {
 	m_snapshot.frameIndex = frameSlot;
@@ -421,6 +453,7 @@ void RenderScene::Build(
 	m_snapshot.hasLighting = true;
 	BuildFrameConstants(m_snapshot.view, m_snapshot.lighting, m_snapshot.frameConstants);
 	m_snapshot.hasShadowLight = false;
+	m_snapshot.copyFenceValue = 0;
 	for (uint32_t lightIndex = 0; lightIndex < m_snapshot.frameConstants.lightCount; ++lightIndex)
 	{
 		if (m_snapshot.frameConstants.lights[lightIndex].spotAndShadow[2] >= 0.0f)
@@ -433,8 +466,9 @@ void RenderScene::Build(
 	std::string placeholderError;
 	if (!m_placeholders.EnsureInitialized(
 			resources,
-			frameContext,
-			commandList,
+			stagingUploader,
+			copyCommandList,
+			copyFence,
 			m_shaderRoot,
 			&placeholderError))
 	{
@@ -573,6 +607,49 @@ void RenderScene::Build(
 	{
 		std::ranges::sort(m_snapshot.transparentItems, {}, &RenderItem::sortKey);
 	}
+
+	uint64_t copyFenceValue = 0;
+	const auto consider = [&copyFenceValue](uint64_t value)
+	{
+		if (value > copyFenceValue)
+		{
+			copyFenceValue = value;
+		}
+	};
+	const auto considerItem = [&](const RenderItem& item)
+	{
+		if (const Mesh* mesh = meshServices.GetMesh(item.mesh))
+		{
+			consider(mesh->copyFenceValue);
+		}
+
+		const MaterialInstance* instance = materialServices.GetInstance(item.materialInstance);
+		if (instance == nullptr)
+		{
+			return;
+		}
+
+		for (const TextureHandle textureHandle : instance->boundTextures)
+		{
+			if (const Texture* texture = textureServices.GetTexture(textureHandle))
+			{
+				consider(texture->copyFenceValue);
+			}
+		}
+	};
+	for (const RenderItem& item : m_snapshot.opaqueItems)
+	{
+		considerItem(item);
+	}
+	for (const RenderItem& item : m_snapshot.shadowItems)
+	{
+		considerItem(item);
+	}
+	for (const RenderItem& item : m_snapshot.transparentItems)
+	{
+		considerItem(item);
+	}
+	m_snapshot.copyFenceValue = copyFenceValue;
 
 	ReleaseStaleMaterialInstances(materialServices, frameNumber);
 }

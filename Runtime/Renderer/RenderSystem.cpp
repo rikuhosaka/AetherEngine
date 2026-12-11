@@ -7,9 +7,14 @@
 #include "Runtime/Renderer/Display/DisplayConfig.h"
 #include "Runtime/Renderer/Display/DisplayContext.h"
 #include "Runtime/Renderer/Core/Renderer.h"
+#include "Runtime/Renderer/Mesh/MeshSystemServices.h"
+#include "Runtime/Renderer/Resource/RenderResourceServices.h"
+#include "Runtime/Renderer/Texture/TextureSystemServices.h"
 #include "Runtime/Renderer/Core/RendererConfig.h"
 #include "Runtime/Renderer/Core/ShaderSourcePolicy.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHICopyCommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
+#include "Runtime/RHI/Interface/RHIStagingUploader.h"
 #include "Runtime/RHI/Common/RHIScopedDebugEvent.h"
 #include "Runtime/RHI/DX12/Debug/DX12BarrierDebug.h"
 #include "Runtime/RHI/DX12/Debug/DX12DebugSettings.h"
@@ -31,8 +36,63 @@ namespace
 {
 // Scene load records every mesh and texture mip chain into one upload buffer before it resets.
 constexpr size_t kUploadBufferCapacityBytes = 256 * 1024 * 1024;
+constexpr size_t kStagingUploaderCapacityBytes = 64 * 1024 * 1024;
 constexpr uint32_t kTransientDescriptorCount = 2048;
 constexpr uint32_t kPersistentDescriptorCount = 4096;
+
+void AssignCopyFenceValue(Mesh* mesh, uint64_t fenceValue)
+{
+	if (mesh != nullptr)
+	{
+		mesh->copyFenceValue = fenceValue;
+	}
+}
+
+void AssignCopyFenceValue(Texture* texture, uint64_t fenceValue)
+{
+	if (texture != nullptr)
+	{
+		texture->copyFenceValue = fenceValue;
+	}
+}
+
+void AssignUploadedCopyFence(
+	RenderResourceServices& resources,
+	const UploadedSceneAssets& assets,
+	uint64_t fenceValue)
+{
+	if (fenceValue == 0)
+	{
+		return;
+	}
+
+	MeshSystemServices& meshes = resources.GetMeshServices();
+	TextureSystemServices& textures = resources.GetTextureServices();
+	for (const UploadedMeshRef& mesh : assets.meshes)
+	{
+		AssignCopyFenceValue(meshes.GetMesh(mesh.mesh), fenceValue);
+	}
+
+	AssignCopyFenceValue(textures.GetTexture(assets.render.baseColor), fenceValue);
+	AssignCopyFenceValue(textures.GetTexture(assets.environmentCube), fenceValue);
+	for (const SceneModelAsset& model : assets.models)
+	{
+		if (model.assets == nullptr)
+		{
+			continue;
+		}
+
+		for (const FbxSubmeshRecord& submesh : model.assets->Submeshes())
+		{
+			AssignCopyFenceValue(meshes.GetMesh(submesh.mesh), fenceValue);
+			AssignCopyFenceValue(textures.GetTexture(submesh.baseColor), fenceValue);
+			AssignCopyFenceValue(textures.GetTexture(submesh.normal), fenceValue);
+			AssignCopyFenceValue(textures.GetTexture(submesh.specular), fenceValue);
+			AssignCopyFenceValue(textures.GetTexture(submesh.roughness), fenceValue);
+			AssignCopyFenceValue(textures.GetTexture(submesh.metallic), fenceValue);
+		}
+	}
+}
 } // namespace
 
 struct RenderSystemImpl
@@ -41,8 +101,12 @@ struct RenderSystemImpl
 	std::unique_ptr<RHIBarrierDebug> barrierDebug{};
 	std::unique_ptr<RHICommandQueue> graphicsQueue{};
 	std::unique_ptr<RHIFence> frameFence{};
-	std::array<std::unique_ptr<RHICommandList>, RHIServices::kFrameCount> commandLists{};
+	std::array<std::unique_ptr<RHIGraphicsCommandList>, RHIServices::kFrameCount> commandLists{};
 	std::array<std::unique_ptr<RHIUploadBuffer>, RHIServices::kFrameCount> uploadBuffers{};
+	std::unique_ptr<RHICommandQueue> copyQueue{};
+	std::unique_ptr<RHIFence> copyFence{};
+	std::array<std::unique_ptr<RHICopyCommandList>, RHIServices::kCopyCommandListCount> copyCommandLists{};
+	std::unique_ptr<RHIStagingUploader> stagingUploader{};
 	std::unique_ptr<RHIBindlessTextureAllocator> bindlessTextures{};
 	std::unique_ptr<DisplayContext> display{};
 	std::unique_ptr<Renderer> renderer{};
@@ -64,6 +128,83 @@ DX12Device* GetDx12Device(RenderSystemImpl* impl)
 RenderSystem::RenderSystem() = default;
 
 RenderSystem::~RenderSystem() = default;
+
+Result<void> RenderSystem::CreateGraphicsResources()
+{
+	auto queueResult = m_impl->device->CreateCommandQueue();
+	if (!queueResult)
+	{
+		return MakeFail(queueResult.error.code, queueResult.error.message);
+	}
+	m_impl->graphicsQueue = std::move(queueResult.value);
+
+	auto fenceResult = m_impl->device->CreateFence();
+	if (!fenceResult)
+	{
+		return MakeFail(fenceResult.error.code, fenceResult.error.message);
+	}
+	m_impl->frameFence = std::move(fenceResult.value);
+
+	auto bindlessResult = m_impl->device->CreateBindlessTextureAllocator(
+		kPersistentDescriptorCount,
+		kTransientDescriptorCount,
+		RHIServices::kFrameCount);
+	if (!bindlessResult)
+	{
+		return MakeFail(bindlessResult.error.code, bindlessResult.error.message);
+	}
+	m_impl->bindlessTextures = std::move(bindlessResult.value);
+
+	if (auto frameResourcesResult = CreateFrameResources(); !frameResourcesResult)
+	{
+		return frameResourcesResult;
+	}
+
+	m_rhi.graphicsQueue = m_impl->graphicsQueue.get();
+	m_rhi.frameFence = m_impl->frameFence.get();
+	return MakeOk();
+}
+
+Result<void> RenderSystem::CreateAssetUploadResources()
+{
+	auto queueResult = m_impl->device->CreateCopyCommandQueue();
+	if (!queueResult)
+	{
+		return MakeFail(queueResult.error.code, queueResult.error.message);
+	}
+	m_impl->copyQueue = std::move(queueResult.value);
+
+	auto fenceResult = m_impl->device->CreateFence();
+	if (!fenceResult)
+	{
+		return MakeFail(fenceResult.error.code, fenceResult.error.message);
+	}
+	m_impl->copyFence = std::move(fenceResult.value);
+
+	for (uint32_t listIndex = 0; listIndex < RHIServices::kCopyCommandListCount; ++listIndex)
+	{
+		auto commandListResult = m_impl->device->CreateCopyCommandList();
+		if (!commandListResult)
+		{
+			return MakeFail(commandListResult.error.code, commandListResult.error.message);
+		}
+		m_impl->copyCommandLists[listIndex] = std::move(commandListResult.value);
+		m_rhi.copyCommandListContexts[listIndex].copyCommandList = m_impl->copyCommandLists[listIndex].get();
+		m_rhi.copyCommandListContexts[listIndex].copyListIndex = listIndex;
+	}
+
+	auto stagingResult = m_impl->device->CreateStagingUploader(kStagingUploaderCapacityBytes);
+	if (!stagingResult)
+	{
+		return MakeFail(stagingResult.error.code, stagingResult.error.message);
+	}
+	m_impl->stagingUploader = std::move(stagingResult.value);
+
+	m_rhi.copyQueue = m_impl->copyQueue.get();
+	m_rhi.copyFence = m_impl->copyFence.get();
+	m_rhi.stagingUploader = m_impl->stagingUploader.get();
+	return MakeOk();
+}
 
 Result<void> RenderSystem::CreateFrameResources()
 {
@@ -101,6 +242,7 @@ Result<void> RenderSystem::CreateFrameResources()
 	return MakeOk();
 }
 
+
 void RenderSystem::EndBarrierFrame()
 {
 	if (m_rhi.barrierDebug != nullptr)
@@ -111,7 +253,7 @@ void RenderSystem::EndBarrierFrame()
 
 void RenderSystem::DiscardRecording(FrameContext& frameContext)
 {
-	RHICommandList* commandList = frameContext.graphicsCommandList;
+	RHIGraphicsCommandList* commandList = frameContext.graphicsCommandList;
 	if (commandList != nullptr && commandList->IsRecording())
 	{
 		commandList->Close();
@@ -161,44 +303,22 @@ Result<void> RenderSystem::Initialize(
 		return initResult;
 	}
 
-	auto queueResult = m_impl->device->CreateCommandQueue();
-	if (!queueResult)
-	{
-		Shutdown();
-		return MakeFail(queueResult.error.code, queueResult.error.message);
-	}
-	m_impl->graphicsQueue = std::move(queueResult.value);
-
-	auto fenceResult = m_impl->device->CreateFence();
-	if (!fenceResult)
-	{
-		Shutdown();
-		return MakeFail(fenceResult.error.code, fenceResult.error.message);
-	}
-	m_impl->frameFence = std::move(fenceResult.value);
-
-	auto bindlessResult = m_impl->device->CreateBindlessTextureAllocator(
-		kPersistentDescriptorCount,
-		kTransientDescriptorCount,
-		RHIServices::kFrameCount);
-	if (!bindlessResult)
-	{
-		Shutdown();
-		return MakeFail(bindlessResult.error.code, bindlessResult.error.message);
-	}
-	m_impl->bindlessTextures = std::move(bindlessResult.value);
-
-	if (auto frameResourcesResult = CreateFrameResources(); !frameResourcesResult)
-	{
-		Shutdown();
-		return frameResourcesResult;
-	}
-
 	m_rhi.device = m_impl->device.get();
-	m_rhi.graphicsQueue = m_impl->graphicsQueue.get();
-	m_rhi.frameFence = m_impl->frameFence.get();
 	m_rhi.barrierDebug = m_impl->barrierDebug.get();
 	m_rhi.currentFrameSlot = 0;
+
+	if (auto graphicsResult = CreateGraphicsResources(); !graphicsResult)
+	{
+		Shutdown();
+		return graphicsResult;
+	}
+
+
+	if (auto uploadResult = CreateAssetUploadResources(); !uploadResult)
+	{
+		Shutdown();
+		return uploadResult;
+	}
 
 	DisplayConfig displayConfig{};
 	displayConfig.width = width;
@@ -304,7 +424,7 @@ Result<FrameContext*> RenderSystem::BeginRecording()
 		m_rhi.barrierDebug->BeginFrame();
 	}
 
-	RHICommandList* commandList = frameContext.graphicsCommandList;
+	RHIGraphicsCommandList* commandList = frameContext.graphicsCommandList;
 	if (commandList == nullptr)
 	{
 		EndBarrierFrame();
@@ -341,7 +461,7 @@ Result<void> RenderSystem::SubmitAndWait()
 
 	const uint32_t slot = m_rhi.currentFrameSlot;
 	FrameContext& frameContext = m_rhi.frameContexts[slot];
-	RHICommandList* commandList = frameContext.graphicsCommandList;
+	RHIGraphicsCommandList* commandList = frameContext.graphicsCommandList;
 	if (commandList == nullptr || !commandList->IsRecording())
 	{
 		EndBarrierFrame();
@@ -413,9 +533,101 @@ UiFrameCapture RenderSystem::EndUiFrame()
 	return capture;
 }
 
+CopyCommandListContext* RenderSystem::AcquireCopyCommandList()
+{
+	if (m_rhi.copyFence == nullptr || m_rhi.copyQueue == nullptr || m_rhi.copyCommandListContexts.empty())
+	{
+		return nullptr;
+	}
+
+	CopyCommandListContext* oldest = &m_rhi.copyCommandListContexts[0];
+	for (CopyCommandListContext& context : m_rhi.copyCommandListContexts)
+	{
+		if (context.fenceValue < oldest->fenceValue)
+		{
+			oldest = &context;
+		}
+	}
+	if (oldest->copyCommandList == nullptr)
+	{
+		return nullptr;
+	}
+
+	if (!m_rhi.copyFence->IsComplete(oldest->fenceValue))
+	{
+		m_rhi.copyFence->WaitCPU(oldest->fenceValue);
+	}
+
+	oldest->copyCommandList->Reset();
+	if (!oldest->copyCommandList->IsRecording())
+	{
+		LOG_ERROR(LogCategory::Core, "Copy command list reset failed");
+		return nullptr;
+	}
+
+	return oldest;
+}
+
+uint64_t RenderSystem::SubmitCopyCommandList(CopyCommandListContext& context)
+{
+	RHICopyCommandList* commandList = context.copyCommandList;
+	if (commandList == nullptr || m_rhi.copyQueue == nullptr || m_rhi.copyFence == nullptr || m_rhi.stagingUploader == nullptr)
+	{
+		return 0;
+	}
+
+	commandList->Close();
+	if (commandList->IsRecording())
+	{
+		LOG_ERROR(LogCategory::Core, "Copy command list close failed");
+		return 0;
+	}
+
+	m_rhi.copyQueue->ExecuteCommandLists({ commandList });
+	const uint64_t fenceValue = m_rhi.copyQueue->Signal(m_rhi.copyFence);
+	if (fenceValue == 0)
+	{
+		LOG_ERROR(LogCategory::Core, "Copy queue signal failed");
+		return 0;
+	}
+
+	context.fenceValue = fenceValue;
+	m_rhi.stagingUploader->CloseBatch(fenceValue);
+	return fenceValue;
+}
+
+Result<void> RenderSystem::UploadPlaceholders()
+{
+	if (m_render.resources == nullptr || m_impl == nullptr || m_impl->renderer == nullptr || m_rhi.stagingUploader == nullptr)
+	{
+		return FailInternal(LogCategory::Core, ErrorCode::InvalidArgument,
+			"RenderSystem::UploadPlaceholders requires render resources and a staging uploader");
+	}
+
+	CopyCommandListContext* context = AcquireCopyCommandList();
+	if (context == nullptr)
+	{
+		return FailInternal(LogCategory::Core, ErrorCode::InvalidArgument,
+			"RenderSystem::UploadPlaceholders requires a copy command list");
+	}
+
+	const bool initialized = m_impl->renderer->InitializePlaceholders(
+		m_rhi.stagingUploader,
+		context->copyCommandList,
+		m_rhi.copyFence);
+	const uint64_t fenceValue = SubmitCopyCommandList(*context);
+	if (!initialized || fenceValue == 0)
+	{
+		return FailRuntime(LogCategory::Core, ErrorCode::RuntimeError,
+			"RenderSystem::UploadPlaceholders failed to submit placeholder copies");
+	}
+
+	m_impl->renderer->AssignPlaceholderCopyFence(fenceValue);
+	return MakeOk();
+}
+
 Result<UploadedSceneAssets> RenderSystem::UploadScene(
-	const SceneGpuUpload& upload,
-	FrameContext& frameContext)
+	const SceneGpuUpload& upload)
 {
 	if (m_render.resources == nullptr)
 	{
@@ -424,17 +636,48 @@ Result<UploadedSceneAssets> RenderSystem::UploadScene(
 			ErrorCode::InvalidArgument,
 			"RenderSystem::UploadScene requires render resources");
 	}
+	if (m_impl->stagingUploader == nullptr || m_rhi.copyFence == nullptr || m_rhi.copyQueue == nullptr)
+	{
+		return FailInternal<UploadedSceneAssets>(
+			LogCategory::Core,
+			ErrorCode::InvalidArgument,
+			"RenderSystem::UploadScene requires a staging uploader, copy command list, and copy fence");
+	}
+
+	CopyCommandListContext* context = AcquireCopyCommandList();
+	if (context == nullptr)
+	{
+		return FailInternal<UploadedSceneAssets>(
+			LogCategory::Core,
+			ErrorCode::InvalidArgument,
+			"RenderSystem::UploadScene requires a copy command list");
+	}
 
 	auto uploaded = UploadSceneAssets(
 		upload,
 		*m_render.resources,
-		frameContext,
-		frameContext.graphicsCommandList,
+		m_rhi.stagingUploader,
+		context->copyCommandList,
+		m_rhi.copyFence,
 		m_config.renderer.shaderRoot);
-	if (uploaded && m_impl != nullptr && m_impl->renderer != nullptr)
+	if (uploaded && m_impl->renderer != nullptr)
 	{
 		m_impl->renderer->SetEnvironmentCube(uploaded.value.environmentCube);
 	}
+
+	const uint64_t copyFenceValue = SubmitCopyCommandList(*context);
+	if (copyFenceValue == 0)
+	{
+		return FailRuntime<UploadedSceneAssets>(
+			LogCategory::Core,
+			ErrorCode::RuntimeError,
+			"RenderSystem::UploadScene failed to submit the copy command list");
+	}
+	if (uploaded)
+	{
+		AssignUploadedCopyFence(*m_render.resources, uploaded.value, copyFenceValue);
+	}
+
 	return uploaded;
 }
 
@@ -475,7 +718,7 @@ Result<void> RenderSystem::Render(
 
 	m_impl->display->BeginFrame(frameContext);
 
-	RHICommandList* commandList = frameContext.graphicsCommandList;
+	RHIGraphicsCommandList* commandList = frameContext.graphicsCommandList;
 	if (commandList == nullptr)
 	{
 		EndBarrierFrame();
@@ -508,9 +751,22 @@ Result<void> RenderSystem::Render(
 	++m_frameNumber;
 	m_impl->renderer->BeginFrame(frameContext.frameIndex, frameNumber);
 
+	if (!m_impl->renderer->ArePlaceholdersInitialized())
+	{
+		if (auto placeholderResult = UploadPlaceholders(); !placeholderResult)
+		{
+			DiscardRecording(frameContext);
+			return placeholderResult;
+		}
+	}
+
 	{
 		const RHIScopedDebugEvent frameEvent(commandList, "Frame");
-		m_impl->renderer->BuildScene(commandList, frame);
+		m_impl->renderer->BuildScene(
+			m_rhi.stagingUploader,
+			m_rhi.copyCommandListContexts[0].copyCommandList,
+			m_rhi.copyFence,
+			frame);
 		m_impl->renderer->RenderShadow(commandList);
 		m_impl->renderer->PrepareIbl(commandList);
 		m_impl->display->BeginMainRenderPass(frameContext, commandList);
@@ -543,6 +799,11 @@ Result<void> RenderSystem::Render(
 			"RenderSystem::Render failed to close the command list");
 	}
 
+	const uint64_t copyFenceValue = m_impl->renderer->GetGraphicsCopyFenceValue();
+	if (copyFenceValue != 0 && m_rhi.copyFence != nullptr)
+	{
+		m_rhi.graphicsQueue->WaitGPU(m_rhi.copyFence, copyFenceValue);
+	}
 	m_rhi.graphicsQueue->ExecuteCommandLists({ commandList });
 	frameContext.fenceValue = m_rhi.graphicsQueue->Signal(m_rhi.frameFence);
 	if (DX12Device* device = GetDx12Device(m_impl.get()))

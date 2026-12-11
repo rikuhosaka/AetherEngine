@@ -4,7 +4,7 @@
 
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Renderer/Scene/RenderConstantsLayout.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 #include "Runtime/RHI/Interface/RHIUploadBuffer.h"
 
 #include <cstring>
@@ -39,7 +39,7 @@ namespace
 
 [[nodiscard]] bool BindConstantBufferAtRegister(
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	const Material& material,
 	uint32_t registerIndex,
 	uint32_t space,
@@ -94,7 +94,7 @@ FrameConstantsBinder::FrameConstantsBinder(RHIDevice* device)
 
 bool FrameConstantsBinder::Bind(
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	const Material& material,
 	const FrameConstants& constants) const
 {
@@ -121,7 +121,7 @@ ObjectConstantsBinder::ObjectConstantsBinder(RHIDevice* device)
 
 bool ObjectConstantsBinder::Bind(
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	const Material& material,
 	const ObjectConstants& constants) const
 {

@@ -1,5 +1,8 @@
 #include "Runtime/Renderer/Scene/RenderPlaceholders.h"
 
+#include "Interface/RHIStagingUploader.h"
+#include "Interface/RHICopyCommandList.h"
+#include "Interface/RHIFence.h"
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/Renderer/Material/MaterialSystemServices.h"
 #include "Runtime/Renderer/Material/MaterialTypes.h"
@@ -43,8 +46,9 @@ void MakeIdentity(float* outMatrix4x4)
 
 bool RenderPlaceholders::EnsureInitialized(
 	RenderResourceServices& resources,
-	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence,
 	const std::filesystem::path& shaderRoot,
 	std::string* outError)
 {
@@ -53,7 +57,7 @@ bool RenderPlaceholders::EnsureInitialized(
 		return true;
 	}
 
-	if (commandList == nullptr)
+	if (copyCommandList == nullptr)
 	{
 		if (outError != nullptr)
 		{
@@ -83,7 +87,7 @@ bool RenderPlaceholders::EnsureInitialized(
 	meshDesc.indexFormat = IndexFormat::R32_UINT;
 	meshDesc.layoutId = VertexLayoutId::PositionTex;
 
-	auto meshResult = resources.GetMeshServices().UploadMesh(meshDesc, frameContext, commandList);
+	auto meshResult = resources.GetMeshServices().UploadMesh(meshDesc, stagingUploader, copyCommandList, copyFence);
 	if (!meshResult)
 	{
 		if (outError != nullptr)
@@ -112,8 +116,9 @@ bool RenderPlaceholders::EnsureInitialized(
 
 	auto textureResult = resources.GetTextureServices().UploadTexture(
 		textureDesc,
-		frameContext,
-		commandList);
+		stagingUploader,
+		copyCommandList,
+		copyFence);
 	if (!textureResult)
 	{
 		if (outError != nullptr)
@@ -142,8 +147,9 @@ bool RenderPlaceholders::EnsureInitialized(
 
 	auto normalTextureResult = resources.GetTextureServices().UploadTexture(
 		normalTextureDesc,
-		frameContext,
-		commandList);
+		stagingUploader,
+		copyCommandList,
+		copyFence);
 	if (!normalTextureResult)
 	{
 		if (outError != nullptr)
@@ -166,8 +172,9 @@ bool RenderPlaceholders::EnsureInitialized(
 
 	auto specularTextureResult = resources.GetTextureServices().UploadTexture(
 		specularTextureDesc,
-		frameContext,
-		commandList);
+		stagingUploader,
+		copyCommandList,
+		copyFence);
 	if (!specularTextureResult)
 	{
 		if (outError != nullptr)
@@ -190,8 +197,9 @@ bool RenderPlaceholders::EnsureInitialized(
 
 	auto roughnessTextureResult = resources.GetTextureServices().UploadTexture(
 		roughnessTextureDesc,
-		frameContext,
-		commandList);
+		stagingUploader,
+		copyCommandList,
+		copyFence);
 	if (!roughnessTextureResult)
 	{
 		if (outError != nullptr)
@@ -220,8 +228,9 @@ bool RenderPlaceholders::EnsureInitialized(
 
 	auto metallicTextureResult = resources.GetTextureServices().UploadTexture(
 		metallicTextureDesc,
-		frameContext,
-		commandList);
+		stagingUploader,
+		copyCommandList,
+		copyFence);
 	if (!metallicTextureResult)
 	{
 		if (outError != nullptr)
@@ -286,4 +295,34 @@ bool RenderPlaceholders::EnsureInitialized(
 
 	m_initialized = true;
 	return true;
+}
+
+void RenderPlaceholders::AssignCopyFence(RenderResourceServices& resources, uint64_t fenceValue)
+{
+	if (!m_initialized || fenceValue == 0)
+	{
+		return;
+	}
+
+	MeshSystemServices& meshes = resources.GetMeshServices();
+	TextureSystemServices& textures = resources.GetTextureServices();
+	if (Mesh* mesh = meshes.GetMesh(m_resources.mesh))
+	{
+		mesh->copyFenceValue = fenceValue;
+	}
+
+	const TextureHandle textureHandles[] = {
+		m_resources.texture,
+		m_resources.normalTexture,
+		m_resources.specularTexture,
+		m_resources.roughnessTexture,
+		m_resources.metallicTexture,
+	};
+	for (const TextureHandle textureHandle : textureHandles)
+	{
+		if (Texture* texture = textures.GetTexture(textureHandle))
+		{
+			texture->copyFenceValue = fenceValue;
+		}
+	}
 }

@@ -16,6 +16,7 @@
 class FrameContext;
 class RHIImGui;
 class RenderSystemImpl;
+class RHIServices;
 
 class RenderSystem
 {
@@ -42,8 +43,7 @@ public:
 	[[nodiscard]] UiFrameCapture EndUiFrame();
 
 	[[nodiscard]] Result<UploadedSceneAssets> UploadScene(
-		const SceneGpuUpload& upload,
-		FrameContext& frameContext);
+		const SceneGpuUpload& upload);
 
 	Result<FrameContext*> BeginRecording();
 	Result<void> SubmitAndWait();
@@ -55,9 +55,14 @@ public:
 	[[nodiscard]] const RenderServices& GetRender() const noexcept { return m_render; }
 
 private:
+	Result<void> CreateGraphicsResources();
+	Result<void> CreateAssetUploadResources();
 	Result<void> CreateFrameResources();
 	void EndBarrierFrame();
 	void DiscardRecording(FrameContext& frameContext);
+	[[nodiscard]] CopyCommandListContext* AcquireCopyCommandList();
+	[[nodiscard]] uint64_t SubmitCopyCommandList(CopyCommandListContext& context);
+	Result<void> UploadPlaceholders();
 
 	std::unique_ptr<RenderSystemImpl> m_impl{};
 	std::unique_ptr<RHIImGui> m_imgui{};

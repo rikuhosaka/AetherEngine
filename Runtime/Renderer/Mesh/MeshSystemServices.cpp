@@ -2,6 +2,9 @@
 
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Core/Log/Result.h"
+#include "Runtime/RHI/Interface/RHIStagingUploader.h"
+#include "Runtime/RHI/Interface/RHICopyCommandList.h"
+#include "Runtime/RHI/Interface/RHIFence.h"
 
 Result<std::unique_ptr<MeshSystemServices>> MeshSystemServices::Create(RHIDevice* device)
 {
@@ -22,10 +25,11 @@ MeshSystemServices::MeshSystemServices(RHIDevice* device)
 
 Result<MeshHandle> MeshSystemServices::UploadMesh(
 	const MeshUploadDesc& desc,
-	FrameContext& frameContext,
-	RHICommandList* commandList)
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence)
 {
-	auto meshResult = m_upload.CreateMesh(desc, frameContext, commandList);
+	auto meshResult = m_upload.CreateMesh(desc, stagingUploader, copyCommandList, copyFence);
 	if (!meshResult)
 	{
 		return MakeFail<MeshHandle>(meshResult.error.code, meshResult.error.message);

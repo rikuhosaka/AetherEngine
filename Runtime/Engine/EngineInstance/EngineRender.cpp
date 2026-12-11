@@ -117,7 +117,7 @@ Result<std::vector<WorldDocumentBinding>> EngineRender::UploadPendingScene(
 		return MakeFail<std::vector<WorldDocumentBinding>>(built.error.code, built.error.message);
 	}
 
-	auto uploaded = m_impl->render.UploadScene(sources.upload, *m_impl->recording);
+	auto uploaded = m_impl->render.UploadScene(sources.upload);
 	if (!uploaded)
 	{
 		return MakeFail<std::vector<WorldDocumentBinding>>(uploaded.error.code, uploaded.error.message);

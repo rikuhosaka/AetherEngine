@@ -3,16 +3,16 @@
 #include "Runtime/Engine/Application/Subsystem/SubsystemContext.h"
 #include "Runtime/Engine/Application/Subsystem/SubsystemRegistry.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/Engine.h"
-#include "Runtime/Engine/EngineInstance/Subsystem/SceneDocumentSubsystem.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/WindowSubsystem.h"
+#include "Runtime/Engine/World/EditorEditServices.h"
 #include "Runtime/Engine/World/Component/TransformComponent.h"
 #include "Runtime/Engine/World/World.h"
 
 #include "imgui.h"
 
-void DrawStats(SubsystemContext& ctx)
+void DrawStats(const EditorPanelContext& context)
 {
-	const float deltaSeconds = ctx.GetDeltaSeconds();
+	const float deltaSeconds = context.subsystem != nullptr ? context.subsystem->GetDeltaSeconds() : 0.0f;
 	const float framesPerSecond = deltaSeconds > 0.0f ? 1.0f / deltaSeconds : 0.0f;
 	WindowSubsystem* window = SubsystemRegistry::FindCurrent<WindowSubsystem>();
 	const WindowServices* windowServices = window != nullptr ? &window->GetServices() : nullptr;
@@ -21,8 +21,7 @@ void DrawStats(SubsystemContext& ctx)
 	Engine* engine = SubsystemRegistry::FindCurrent<Engine>();
 	const DebugStatsServices* debugStats = engine != nullptr ? &engine->GetDebugStats() : nullptr;
 	const uint32_t extractedObjectCount = debugStats != nullptr ? debugStats->extractedObjectCount : 0;
-	WorldServices* worldServices = engine != nullptr ? &engine->GetWorldServices() : nullptr;
-	const World* world = worldServices != nullptr ? worldServices->world : nullptr;
+	const World* world = context.world;
 	uint32_t entityCount = 0;
 	if (world != nullptr)
 	{
@@ -34,13 +33,13 @@ void DrawStats(SubsystemContext& ctx)
 	ImGui::Begin("Stats");
 	ImGui::Text("FPS %.1f   %.2f ms", framesPerSecond, deltaSeconds * 1000.0f);
 	ImGui::Text("Client %u x %u", clientWidth, clientHeight);
-	ImGui::Text("Alpha %.3f", ctx.GetInterpolationAlpha());
-	ImGui::Text("Frame slot %u", ctx.GetFrameSlot());
+	ImGui::Text("Alpha %.3f", context.subsystem != nullptr ? context.subsystem->GetInterpolationAlpha() : 0.0f);
+	ImGui::Text("Frame slot %u", context.subsystem != nullptr ? context.subsystem->GetFrameSlot() : 0);
 	ImGui::Text("Objects %u", extractedObjectCount);
 	ImGui::Text("Entities %u", entityCount);
-	if (engine != nullptr)
+	if (context.session != nullptr)
 	{
-		SessionServices& session = engine->GetSession();
+		SessionServices& session = *context.session;
 		const char* modeName = "Editor";
 		if (session.mode == SessionMode::Playing)
 		{
@@ -67,16 +66,13 @@ void DrawStats(SubsystemContext& ctx)
 		{
 			session.requestMode = SessionMode::Editor;
 		}
-		// EditorUi は Engine::Tick より前なので、ここでの World はまだ編集用。
+		// 保存は依頼だけを書く。反映は後続の Engine::Tick が、編集用 World へ行う。
 		if (session.mode == SessionMode::Editor)
 		{
 			ImGui::SameLine();
-			if (ImGui::Button("Save") && world != nullptr)
+			if (ImGui::Button("Save") && context.edits != nullptr)
 			{
-				if (SceneDocumentSubsystem* scene = SubsystemRegistry::FindCurrent<SceneDocumentSubsystem>())
-				{
-					(void)scene->Save(*world);
-				}
+				EnqueueEditorEdit(*context.edits, EditorEditRequest{ EditorEditKind::Save });
 			}
 		}
 	}

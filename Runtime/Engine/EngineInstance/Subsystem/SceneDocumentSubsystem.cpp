@@ -5,6 +5,7 @@
 #include "Runtime/Engine/EngineInstance/Subsystem/Engine.h"
 #include "Runtime/Engine/SceneDocument/SceneAssetLoader.h"
 #include "Runtime/Engine/SceneDocument/SceneCapture.h"
+#include "Runtime/Engine/SceneDocument/SceneComponentRoundTrip.h"
 #include "Runtime/Engine/SceneDocument/SceneDocument.h"
 
 #include <filesystem>
@@ -47,6 +48,7 @@ Result<void> SceneDocumentSubsystem::Initialize(SubsystemContext& /*ctx*/)
 
 	m_content = &engine->GetSceneContent();
 	m_content->loader = this;
+	RegisterDefaultSceneComponentRoundTrips();
 	return MakeOk();
 }
 
@@ -236,6 +238,11 @@ Result<void> SceneDocumentSubsystem::Save(const World& world)
 void SceneDocumentSubsystem::SetPath(std::filesystem::path path)
 {
 	m_path = std::move(path);
+}
+
+const std::filesystem::path& SceneDocumentSubsystem::GetOpenScenePath() const
+{
+	return m_path.empty() ? m_scenePath : m_path;
 }
 
 void SceneDocumentSubsystem::Publish(EditorSceneServices& out) const

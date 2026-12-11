@@ -14,7 +14,7 @@
 
 class MeshSystemServices;
 class PipelineStateCache;
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHIDevice;
 class RHIPipelineState;
 class RHIRootSignature;
@@ -37,7 +37,7 @@ public:
 
 	void Execute(
 		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIGraphicsCommandList* commandList,
 		const RenderFrameSnapshot& snapshot,
 		MeshSystemServices& meshServices);
 

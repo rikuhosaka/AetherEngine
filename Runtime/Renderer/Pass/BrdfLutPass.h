@@ -7,7 +7,7 @@
 #include <memory>
 
 class PipelineStateCache;
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHIComputeShader;
 class RHIDevice;
 class RHIPipelineState;
@@ -29,7 +29,7 @@ public:
 		ShaderSourcePolicy shaderSourcePolicy);
 
 	// Sample count lives in BRDF_LUT_CS.hlsl. The LUT is written once.
-	[[nodiscard]] bool Execute(FrameContext& frameContext, RHICommandList* commandList);
+	[[nodiscard]] bool Execute(FrameContext& frameContext, RHIGraphicsCommandList* commandList);
 
 	[[nodiscard]] RHITexture* GetOutput() const noexcept { return m_output.get(); }
 

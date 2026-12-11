@@ -10,8 +10,10 @@
 #include <string_view>
 
 class RHIBindlessTextureAllocator;
-class RHICommandList;
-class RHIDevice;
+class RHIStagingUploader;
+class RHICopyCommandList;
+class RHIFence;
+class RHIDevice;	
 
 class TextureSystemServices
 {
@@ -26,8 +28,9 @@ public:
 	// cacheKey reuses a previous upload when non-empty. An empty key always creates a new texture.
 	[[nodiscard]] Result<TextureHandle> UploadTexture(
 		const TextureUploadDesc& desc,
-		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIStagingUploader* stagingUploader,
+		RHICopyCommandList* copyCommandList,
+		RHIFence* copyFence,
 		std::string_view cacheKey = {});
 
 	[[nodiscard]] Texture* GetTexture(TextureHandle handle) { return m_pool.Get(handle); }

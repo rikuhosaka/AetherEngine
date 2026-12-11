@@ -49,7 +49,12 @@ void ResourceImpl::TransitionResource(ERHIResourceState newState, const RHIComma
 		return;
 	}
 
-	const DX12CommandList* dxCommandList = static_cast<const DX12CommandList*>(rhiCommandList);
+	const DX12CommandList* dxCommandList = DX12CommandList::From(rhiCommandList);
+	if (dxCommandList == nullptr || dxCommandList->GetImpl() == nullptr || dxCommandList->GetImpl()->commandList == nullptr)
+	{
+		LOG_ERROR(LogCategory::RHI, "Resource barrier requires a DX12 command list");
+		return;
+	}
 	ID3D12GraphicsCommandList* commandList = dxCommandList->GetImpl()->commandList.Get();
 
 	D3D12_RESOURCE_BARRIER barrier = {};

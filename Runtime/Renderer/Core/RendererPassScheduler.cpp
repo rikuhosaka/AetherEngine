@@ -7,7 +7,7 @@
 
 void RendererPassScheduler::ExecuteAll(
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	const RenderFrameSnapshot& snapshot,
 	RenderResourceServices& resources,
 	RootSignatureCache& rootSignatureCache,

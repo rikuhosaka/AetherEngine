@@ -508,17 +508,17 @@ void RegisterDefaultDetailsDrawers()
 	(void)RegisterDetailsDrawer<Renderable>(&DrawRenderable);
 }
 
-void DrawDetails(
-	World* world,
-	WorldSelectionServices* selection,
-	const SceneDocument* document,
-	bool editable)
+void DrawDetails(const EditorPanelContext& panel)
 {
 	RegisterDefaultDetailsDrawers();
+	World* world = panel.world;
+	WorldSelectionServices* selection = panel.selection;
+	const SceneDocument* document = panel.document;
+	const bool editable = panel.editable;
 
 	ImGui::Begin("Details");
 
-	const bool hasSelection = world != nullptr && selection != nullptr && world->IsAlive(selection->selected);
+	const bool hasSelection = world != nullptr && selection != nullptr && world->IsAlive(selection->primary);
 	if (!hasSelection)
 	{
 		EulerDisplayState() = {};
@@ -527,7 +527,7 @@ void DrawDetails(
 		return;
 	}
 
-	const EntityId id = selection->selected;
+	const EntityId id = selection->primary;
 	TransformComponent* transform = world->GetTransform(id);
 	if (transform == nullptr)
 	{

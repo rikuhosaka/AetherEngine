@@ -28,8 +28,9 @@ TextureSystemServices::TextureSystemServices(
 
 Result<TextureHandle> TextureSystemServices::UploadTexture(
 	const TextureUploadDesc& desc,
-	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence,
 	std::string_view cacheKey)
 {
 	if (!cacheKey.empty())
@@ -39,8 +40,8 @@ Result<TextureHandle> TextureSystemServices::UploadTexture(
 			return MakeOk(cached);
 		}
 	}
-
-	auto textureResult = m_upload.CreateTexture(desc, frameContext, commandList);
+	
+	auto textureResult = m_upload.CreateTexture(desc, stagingUploader, copyCommandList, copyFence);
 	if (!textureResult)
 	{
 		return MakeFail<TextureHandle>(textureResult.error.code, textureResult.error.message);

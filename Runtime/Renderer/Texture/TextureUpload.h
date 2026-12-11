@@ -8,6 +8,9 @@
 
 class RHIBindlessTextureAllocator;
 class RHIDevice;
+class RHIStagingUploader;
+class RHICopyCommandList;
+class RHIFence;
 
 class TextureUpload
 {
@@ -16,8 +19,9 @@ public:
 
 	[[nodiscard]] Result<std::unique_ptr<Texture>> CreateTexture(
 		const TextureUploadDesc& desc,
-		FrameContext& frameContext,
-		RHICommandList* commandList) const;
+		RHIStagingUploader* stagingUploader,
+		RHICopyCommandList* copyCommandList,
+		RHIFence* copyFence) const;
 
 private:
 	RHIDevice* m_device = nullptr;

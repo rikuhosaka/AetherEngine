@@ -7,7 +7,7 @@
 #include <memory>
 
 class PipelineStateCache;
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHIComputeShader;
 class RHIDevice;
 class RHIPipelineState;
@@ -31,7 +31,7 @@ public:
 	// Returns false when the irradiance cube was not written.
 	[[nodiscard]] bool Execute(
 		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIGraphicsCommandList* commandList,
 		RHITexture* input);
 
 	[[nodiscard]] RHITexture* GetOutput() const noexcept { return m_output.get(); }

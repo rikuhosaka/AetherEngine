@@ -2,7 +2,6 @@
 
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/Renderer/Core/Renderer.h"
-#include "Runtime/Renderer/Resource/FrameContext.h"
 #include "Runtime/Renderer/Scene/RenderLightingTypes.h"
 #include "Runtime/Renderer/Scene/RenderSceneTypes.h"
 #include "Runtime/Renderer/Scene/RenderViewTypes.h"
@@ -41,6 +40,7 @@ struct RendererResourceSmokeResult
 
 [[nodiscard]] RendererResourceSmokeResult BuildRendererResourceSmokeScene(
 	Renderer& renderer,
-	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence,
 	const std::filesystem::path& shaderRoot);

@@ -4,7 +4,7 @@
 #include "Runtime/Renderer/Material/MaterialTypes.h"
 
 class RHIDevice;
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHITexture;
 class TextureSystemServices;
 
@@ -15,7 +15,7 @@ public:
 
 	[[nodiscard]] bool Bind(
 		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIGraphicsCommandList* commandList,
 		const Material& material,
 		const MaterialInstance& instance,
 		TextureSystemServices& textureServices,

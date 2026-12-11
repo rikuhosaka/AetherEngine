@@ -16,6 +16,9 @@
 class FrameContext;
 class RenderResourceServices;
 class RHICommandList;
+class RHIStagingUploader;
+class RHICopyCommandList;
+class RHIFence;
 
 struct SceneModelAsset
 {
@@ -48,6 +51,7 @@ struct UploadedSceneAssets
 [[nodiscard]] Result<UploadedSceneAssets> UploadSceneAssets(
 	const SceneGpuUpload& upload,
 	RenderResourceServices& resources,
-	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence,
 	const std::filesystem::path& shaderRoot);

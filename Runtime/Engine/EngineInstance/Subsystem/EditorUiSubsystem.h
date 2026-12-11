@@ -13,6 +13,9 @@ public:
 	[[nodiscard]] SubsystemTickGroup GetTickGroup() const override { return SubsystemTickGroup::EditorUi; }
 	[[nodiscard]] bool WantsTick() const override { return true; }
 
+	[[nodiscard]] WorldSelectionServices& GetSelection() noexcept { return m_selection; }
+	[[nodiscard]] const WorldSelectionServices& GetSelection() const noexcept { return m_selection; }
+
 	Result<void> Initialize(SubsystemContext& ctx) override;
 	void Tick(SubsystemContext& ctx, float deltaSeconds) override;
 	void Shutdown(SubsystemContext& ctx) override;

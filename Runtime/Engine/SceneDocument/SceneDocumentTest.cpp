@@ -202,13 +202,26 @@ namespace
 		&& watchEntity->transform.scale.x > 0.0f
 		&& IsNearlyEqual(watchEntity->transform.scale.x, watchEntity->transform.scale.y)
 		&& IsNearlyEqual(watchEntity->transform.scale.y, watchEntity->transform.scale.z);
-	const bool modelRoundTrip = written && readBack && paladinEntity != nullptr && readBack.value.entities.size() == 7
+	const bool modelRoundTrip = written && readBack && paladinEntity != nullptr && readBack.value.entities.size() == 12
 		&& writtenPaladin != nullptr && writtenPaladin->model == paladinEntity->model
 		&& writtenWatch != nullptr
 		&& IsNearlyEqual(writtenWatch->transform.scale.x, watchEntity->transform.scale.x)
 		&& written.value.find("Paladin J Nordstrom.fbx") != std::string::npos
 		&& written.value.find("pocket_watch_2k.gltf") != std::string::npos;
-	if (!document || document.value.entities.size() != 7 || !shapesMatch || !placed || !paladinKept || !watchKept
+	const SceneEntity* sun = document ? FindNamedEntity(document.value, "Sun") : nullptr;
+	const SceneEntity* pointA = document ? FindNamedEntity(document.value, "PointLightA") : nullptr;
+	const SceneEntity* pointB = document ? FindNamedEntity(document.value, "PointLightB") : nullptr;
+	const SceneEntity* spotA = document ? FindNamedEntity(document.value, "SpotLightA") : nullptr;
+	const SceneEntity* spotB = document ? FindNamedEntity(document.value, "SpotLightB") : nullptr;
+	const bool lightsKept = sun != nullptr && pointA != nullptr && pointB != nullptr && spotA != nullptr && spotB != nullptr
+		&& sun->light.has_value() && sun->light->type == LightType::Directional && sun->light->castShadow
+		&& pointA->light.has_value() && pointA->light->type == LightType::Point
+		&& pointB->light.has_value() && pointB->light->type == LightType::Point
+		&& spotA->light.has_value() && spotA->light->type == LightType::Spot
+		&& spotB->light.has_value() && spotB->light->type == LightType::Spot
+		&& IsNearlyEqual(spotA->transform.position.y, 5.5f)
+		&& IsNearlyEqual(spotB->transform.position.z, -3.0f);
+	if (!document || document.value.entities.size() != 12 || !shapesMatch || !placed || !paladinKept || !watchKept || !lightsKept
 		|| !modelRoundTrip)
 	{
 		return FailRuntime(
@@ -580,7 +593,7 @@ Result<void> RunSceneDocumentLoadTests(const std::filesystem::path& assetsRoot)
 	EditorSceneServices stillPublished{};
 	fresh.Publish(stillPublished);
 	if (fresh.HasPending() || !fresh.HasDocument() || failedPublished
-		|| published.document == nullptr || published.document->entities.size() != 7
+		|| published.document == nullptr || published.document->entities.size() != 12
 		|| published.path != scenePath || stillPublished.document != published.document
 		|| stillPublished.path != scenePath)
 	{

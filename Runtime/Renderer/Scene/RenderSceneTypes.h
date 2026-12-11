@@ -67,4 +67,6 @@ struct RenderFrameSnapshot
 	std::vector<RenderItem> shadowItems{};
 	std::vector<RenderItem> transparentItems{};
 	std::vector<ObjectConstants> objectConstants{};
+	// Highest copy fence among meshes and textures this frame's draw lists will read.
+	uint64_t copyFenceValue = 0;
 };

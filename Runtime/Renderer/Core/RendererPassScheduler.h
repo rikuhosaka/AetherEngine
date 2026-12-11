@@ -6,7 +6,7 @@
 class PipelineStateCache;
 class RenderResourceServices;
 class RootSignatureCache;
-class RHICommandList;
+class RHIGraphicsCommandList;
 class RHITexture;
 
 class RendererPassScheduler
@@ -14,7 +14,7 @@ class RendererPassScheduler
 public:
 	static void ExecuteAll(
 		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIGraphicsCommandList* commandList,
 		const RenderFrameSnapshot& snapshot,
 		RenderResourceServices& resources,
 		RootSignatureCache& rootSignatureCache,

@@ -6,7 +6,9 @@
 #include "Runtime/Renderer/Resource/RenderResourceServices.h"
 #include "Runtime/Renderer/Scene/RenderConstantsLayout.h"
 #include "Runtime/Renderer/Texture/TextureSystemServices.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHICopyCommandList.h"
+#include "Runtime/RHI/Interface/RHIFence.h"
+#include "Runtime/RHI/Interface/RHIStagingUploader.h"
 
 #include <array>
 #include <utility>
@@ -15,8 +17,9 @@ namespace
 {
 [[nodiscard]] Result<TextureHandle> UploadWhiteTexture(
 	RenderResourceServices& resources,
-	FrameContext& frameContext,
-	RHICommandList* commandList)
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence)
 {
 	const std::array<std::byte, 4> whitePixel = {
 		std::byte{ 255 },
@@ -34,23 +37,24 @@ namespace
 	mip.pixels = whitePixel;
 	textureDesc.mips.push_back(mip);
 
-	return resources.GetTextureServices().UploadTexture(textureDesc, frameContext, commandList);
+	return resources.GetTextureServices().UploadTexture(textureDesc, stagingUploader, copyCommandList, copyFence);
 }
 } // namespace
 
 Result<UploadedSceneAssets> UploadSceneAssets(
 	const SceneGpuUpload& upload,
 	RenderResourceServices& resources,
-	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence,
 	const std::filesystem::path& shaderRoot)
 {
-	if (commandList == nullptr)
+	if (stagingUploader == nullptr || copyCommandList == nullptr || copyFence == nullptr)
 	{
 		return FailInternal<UploadedSceneAssets>(
 			LogCategory::Asset,
 			ErrorCode::InvalidArgument,
-			"UploadSceneAssets requires a valid command list");
+			"UploadSceneAssets requires a valid staging uploader, copy command list, and copy fence");
 	}
 
 	if (shaderRoot.empty())
@@ -67,8 +71,9 @@ Result<UploadedSceneAssets> UploadSceneAssets(
 	{
 		const Result<MeshHandle> uploaded = resources.GetMeshServices().UploadMesh(
 			mesh.mesh,
-			frameContext,
-			commandList);
+			stagingUploader,
+			copyCommandList,
+			copyFence);
 		if (!uploaded)
 		{
 			return MakeFail<UploadedSceneAssets>(uploaded.error.code, uploaded.error.message);
@@ -83,8 +88,9 @@ Result<UploadedSceneAssets> UploadSceneAssets(
 	{
 		const Result<TextureHandle> uploaded = resources.GetTextureServices().UploadTexture(
 			texture.image,
-			frameContext,
-			commandList,
+			stagingUploader,
+			copyCommandList,
+			copyFence,
 			texture.cacheKey);
 		if (!uploaded)
 		{
@@ -98,8 +104,9 @@ Result<UploadedSceneAssets> UploadSceneAssets(
 	{
 		const Result<TextureHandle> uploaded = resources.GetTextureServices().UploadTexture(
 			upload.environmentCube->image,
-			frameContext,
-			commandList,
+			stagingUploader,
+			copyCommandList,
+			copyFence,	
 			upload.environmentCube->cacheKey);
 		if (!uploaded)
 		{
@@ -114,8 +121,9 @@ Result<UploadedSceneAssets> UploadSceneAssets(
 		auto assetsModel = std::make_unique<FbxSceneAssets>();
 		const Result<void> loaded = assetsModel->EnsureInitialized(
 			resources,
-			frameContext,
-			commandList,
+			stagingUploader,
+			copyCommandList,
+			copyFence,
 			shaderRoot,
 			model,
 			textures);
@@ -127,7 +135,7 @@ Result<UploadedSceneAssets> UploadSceneAssets(
 		assets.models.push_back(SceneModelAsset{ model.documentId, std::move(assetsModel) });
 	}
 
-	const Result<TextureHandle> texture = UploadWhiteTexture(resources, frameContext, commandList);
+	const Result<TextureHandle> texture = UploadWhiteTexture(resources, stagingUploader, copyCommandList, copyFence);
 	if (!texture)
 	{
 		return MakeFail<UploadedSceneAssets>(texture.error.code, texture.error.message);

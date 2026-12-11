@@ -2,10 +2,10 @@
 
 #include "Runtime/Renderer/Pipeline/GraphicsRootSignature.h"
 #include "Runtime/RHI/Interface/RHIBindlessTextureAllocator.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 
 inline void BindBindlessTextureTable(
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	const RHIBindlessTextureAllocator* bindlessTextures)
 {
 	if (commandList == nullptr || bindlessTextures == nullptr)

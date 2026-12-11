@@ -14,7 +14,7 @@
 #include "Runtime/RHI/Common/RHIPipelineStateLayout.h"
 #include "Runtime/RHI/Common/RHIResource.h"
 #include "Runtime/RHI/Common/RHITexture.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 #include "Runtime/RHI/Common/RHIScopedDebugEvent.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
 #include "Runtime/RHI/Interface/RHIShader.h"
@@ -179,7 +179,7 @@ void ComputePass::Configure(
 
 bool ComputePass::Execute(
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	RHITexture* input)
 {
 	if (commandList == nullptr || input == nullptr || input->GetWidth() == 0 || input->GetHeight() == 0)

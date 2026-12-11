@@ -15,6 +15,8 @@
 
 class RHISwapChain;
 class RHICommandList;
+class RHIGraphicsCommandList;
+class RHICopyCommandList;
 class RHICommandQueue;
 class RHIVertexShader;
 class RHIPixelShader;
@@ -31,6 +33,7 @@ class RHIBindlessTextureAllocator;
 class RHIDSVAllocator;
 class RHIRTVAllocator;
 class RHIUploadBuffer;
+class RHIStagingUploader;
 class RHIRootSignature;
 class RHIPipelineState;
 class RHIFence;
@@ -42,8 +45,10 @@ public:
 	virtual Result<void> Initialize() = 0;
 
 	// Resource Command Creation
-	virtual Result<std::unique_ptr<RHICommandList>> CreateCommandList() = 0;
+	virtual Result<std::unique_ptr<RHIGraphicsCommandList>> CreateCommandList() = 0;
+	virtual Result<std::unique_ptr<RHICopyCommandList>> CreateCopyCommandList() = 0;
 	virtual Result<std::unique_ptr<RHICommandQueue>> CreateCommandQueue() = 0;
+	virtual Result<std::unique_ptr<RHICommandQueue>> CreateCopyCommandQueue() = 0;
 	virtual Result<std::unique_ptr<RHISwapChain>> CreateSwapChain(
 		HWND hwnd,
 		uint32_t width,
@@ -114,6 +119,7 @@ public:
 
 	// Upload / frame-local buffers
 	virtual Result<std::unique_ptr<RHIUploadBuffer>> CreateUploadBuffer(size_t capacityInBytes) = 0;
+	virtual Result<std::unique_ptr<RHIStagingUploader>> CreateStagingUploader(size_t capacityInBytes) = 0;
 
 	// Pipeline Creation
 	virtual Result<std::unique_ptr<RHIRootSignature>> CreateRootSignature(

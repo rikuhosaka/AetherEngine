@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Editor/UI/EditorPanel.h"
 #include "Runtime/Engine/World/World.h"
 
 #include <memory>
@@ -7,7 +8,6 @@
 #include <type_traits>
 
 struct SceneDocument;
-struct WorldSelectionServices;
 
 // 責任: Details が1つのコンポーネントを描くときに渡す選択と編集可否。
 // 役割: ドロワーは付いているコンポーネントを World から読み、文書が要るときは document を読む。
@@ -84,8 +84,4 @@ template<typename T>
 // Light、Camera、RigidBody、Renderable をこの順で一度だけ登録する。
 void RegisterDefaultDetailsDrawers();
 
-void DrawDetails(
-	World* world,
-	WorldSelectionServices* selection,
-	const SceneDocument* document,
-	bool editable);
+void DrawDetails(const EditorPanelContext& context);

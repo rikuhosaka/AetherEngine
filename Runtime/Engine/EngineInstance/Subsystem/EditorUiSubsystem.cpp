@@ -1,8 +1,7 @@
 #include "Runtime/Engine/EngineInstance/Subsystem/EditorUiSubsystem.h"
 
 #include "Editor/UI/Details.h"
-#include "Editor/UI/Outliner.h"
-#include "Editor/UI/Stats.h"
+#include "Editor/UI/EditorPanel.h"
 
 #include "Runtime/Engine/Application/Subsystem/SubsystemContext.h"
 #include "Runtime/Engine/Application/Subsystem/SubsystemRegistry.h"
@@ -30,6 +29,7 @@ std::span<const char* const> EditorUiSubsystem::GetDependencies() const
 Result<void> EditorUiSubsystem::Initialize(SubsystemContext& /*ctx*/)
 {
 	RegisterDefaultDetailsDrawers();
+	RegisterDefaultEditorPanels();
 	return MakeOk();
 }
 
@@ -47,19 +47,18 @@ void EditorUiSubsystem::Tick(SubsystemContext& ctx, float /*deltaSeconds*/)
 	const uint32_t worldGeneration = worldServices != nullptr ? worldServices->generation : 0;
 	if (m_selection.worldGeneration != worldGeneration)
 	{
-		m_selection.selected = {};
+		ClearWorldSelection(m_selection);
 		m_selection.worldGeneration = worldGeneration;
 	}
 
-	DrawStats(ctx);
-
-	const SessionServices* session = engine != nullptr ? &engine->GetSession() : nullptr;
+	SessionServices* session = engine != nullptr ? &engine->GetSession() : nullptr;
+	EditorEditServices* edits = engine != nullptr ? &engine->GetEdits() : nullptr;
 	const bool editable = session != nullptr && session->mode == SessionMode::Editor;
-	const World* world = worldServices != nullptr ? worldServices->world : nullptr;
+	World* world = worldServices != nullptr ? worldServices->world : nullptr;
 	SceneDocumentSubsystem* sceneDocument = SubsystemRegistry::FindCurrent<SceneDocumentSubsystem>();
 	const SceneDocument* document = sceneDocument != nullptr ? sceneDocument->GetPublishedDocument() : nullptr;
-	DrawOutliner(world, &m_selection);
-	DrawDetails(worldServices != nullptr ? worldServices->world : nullptr, &m_selection, document, editable);
+	const EditorPanelContext panel{ &ctx, world, &m_selection, document, session, edits, editable };
+	DrawEditorPanels(panel);
 }
 
 void EditorUiSubsystem::Shutdown(SubsystemContext& /*ctx*/)

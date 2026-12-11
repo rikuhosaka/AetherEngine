@@ -7,6 +7,9 @@
 #include <memory>
 
 class RHIDevice;
+class RHIStagingUploader;
+class RHICopyCommandList;
+class RHIFence;
 
 class MeshSystemServices
 {
@@ -21,8 +24,9 @@ public:
 
 	[[nodiscard]] Result<MeshHandle> UploadMesh(
 		const MeshUploadDesc& desc,
-		FrameContext& frameContext,
-		RHICommandList* commandList);
+		RHIStagingUploader* stagingUploader,
+		RHICopyCommandList* copyCommandList,
+		RHIFence* copyFence);
 
 	[[nodiscard]] Mesh* GetMesh(MeshHandle handle) { return m_pool.Get(handle); }
 

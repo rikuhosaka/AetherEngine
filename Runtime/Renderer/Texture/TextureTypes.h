@@ -44,6 +44,8 @@ struct Texture
 	bool srvValid = false;
 	uint32_t bindlessIndex = 0;
 	RHIBindlessTextureAllocator* bindlessAllocator = nullptr;
+	// Copy queue fence that must complete before the graphics queue samples this texture. 0 when no copy is pending.
+	uint64_t copyFenceValue = 0;
 
 	Texture() = default;
 	Texture(const Texture&) = delete;

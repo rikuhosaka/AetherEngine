@@ -9,7 +9,7 @@
 #include "Runtime/Renderer/ShaderSystem/ShaderSystemServices.h"
 #include "Runtime/Renderer/Texture/TextureSystemServices.h"
 #include "Runtime/Renderer/Texture/TextureTypes.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 
 #include <cassert>
 
@@ -131,6 +131,29 @@ void Renderer::SetEnvironmentCube(TextureHandle environmentCube)
 	m_environmentCube = environmentCube;
 }
 
+uint64_t Renderer::GetGraphicsCopyFenceValue() const
+{
+	uint64_t copyFenceValue = m_scene.GetSnapshot().copyFenceValue;
+	if (!m_environmentCube.IsValid() || m_resourceServices == nullptr)
+	{
+		return copyFenceValue;
+	}
+
+	const bool skyboxReadsCube = m_scene.GetSnapshot().hasView;
+	const bool iblReadsCube = m_irradianceSource != m_environmentCube || m_prefilterSource != m_environmentCube;
+	if (!skyboxReadsCube && !iblReadsCube)
+	{
+		return copyFenceValue;
+	}
+
+	const Texture* environment = m_resourceServices->GetTextureServices().GetTexture(m_environmentCube);
+	if (environment != nullptr && environment->copyFenceValue > copyFenceValue)
+	{
+		copyFenceValue = environment->copyFenceValue;
+	}
+	return copyFenceValue;
+}
+
 void Renderer::BeginFrame(uint32_t frameSlot, uint64_t frameNumber)
 {
 	m_frameIndex = frameSlot;
@@ -139,9 +162,38 @@ void Renderer::BeginFrame(uint32_t frameSlot, uint64_t frameNumber)
 	m_scene.BeginFrame();
 }
 
-void Renderer::BuildScene(RHICommandList* commandList, const RenderFrame& frame)
+bool Renderer::InitializePlaceholders(
+	RHIStagingUploader* stagingUploader,
+	RHICopyCommandList* copyCommandList,
+	RHIFence* copyFence)
 {
-	if (m_frameContext == nullptr || m_resourceServices == nullptr || commandList == nullptr)
+	if (m_resourceServices == nullptr || m_shaderRoot.empty())
+	{
+		LOG_FATAL(LogCategory::Renderer, "Renderer::InitializePlaceholders called with invalid state");
+		return false;
+	}
+
+	return m_scene.InitializePlaceholders(
+		*m_resourceServices,
+		stagingUploader,
+		copyCommandList,
+		copyFence,
+		m_shaderRoot);
+}
+
+void Renderer::AssignPlaceholderCopyFence(uint64_t fenceValue)
+{
+	if (m_resourceServices == nullptr)
+	{
+		return;
+	}
+
+	m_scene.AssignPlaceholderCopyFence(*m_resourceServices, fenceValue);
+}
+
+void Renderer::BuildScene(RHIStagingUploader* stagingUploader, RHICopyCommandList* copyCommandList, RHIFence* copyFence, const RenderFrame& frame)
+{
+	if (m_frameContext == nullptr || m_resourceServices == nullptr || copyCommandList == nullptr)
 	{
 		LOG_FATAL(LogCategory::Renderer, "Renderer::BuildScene called with invalid state");
 		return;
@@ -152,7 +204,8 @@ void Renderer::BuildScene(RHICommandList* commandList, const RenderFrame& frame)
 		return;
 	}
 
-	m_scene.Build(frame, m_frameIndex, m_frameNumber, *m_frameContext, commandList, *m_resourceServices);
+	m_scene.Build(frame, m_frameIndex, m_frameNumber, stagingUploader, copyCommandList, copyFence, *m_resourceServices);
+
 	m_sceneBuilt = true;
 }
 
@@ -160,7 +213,7 @@ void Renderer::EndFrame()
 {
 }
 
-void Renderer::RenderShadow(RHICommandList* commandList)
+void Renderer::RenderShadow(RHIGraphicsCommandList* commandList)
 {
 	if (m_frameContext == nullptr || m_resourceServices == nullptr || commandList == nullptr || !m_sceneBuilt)
 	{
@@ -175,7 +228,7 @@ void Renderer::RenderShadow(RHICommandList* commandList)
 		m_resourceServices->GetMeshServices());
 }
 
-void Renderer::PrepareIbl(RHICommandList* commandList)
+void Renderer::PrepareIbl(RHIGraphicsCommandList* commandList)
 {
 	if (m_frameContext == nullptr || m_resourceServices == nullptr || commandList == nullptr)
 	{
@@ -213,7 +266,7 @@ void Renderer::PrepareIbl(RHICommandList* commandList)
 	}
 }
 
-void Renderer::Render(RHICommandList* commandList)
+void Renderer::Render(RHIGraphicsCommandList* commandList)
 {
 	if (m_frameContext == nullptr || m_resourceServices == nullptr || commandList == nullptr || !m_sceneBuilt)
 	{
@@ -247,7 +300,7 @@ void Renderer::Render(RHICommandList* commandList)
 		m_prefilter.GetOutput());
 }
 
-void Renderer::DispatchCompute(RHICommandList* commandList, RHITexture* input)
+void Renderer::DispatchCompute(RHIGraphicsCommandList* commandList, RHITexture* input)
 {
 	if (m_frameContext == nullptr || commandList == nullptr || input == nullptr)
 	{
@@ -257,7 +310,7 @@ void Renderer::DispatchCompute(RHICommandList* commandList, RHITexture* input)
 	(void)m_compute.Execute(*m_frameContext, commandList, input);
 }
 
-void Renderer::DrawToneMapping(RHICommandList* commandList)
+void Renderer::DrawToneMapping(RHIGraphicsCommandList* commandList)
 {
 	if (m_frameContext == nullptr || commandList == nullptr)
 	{
@@ -267,7 +320,7 @@ void Renderer::DrawToneMapping(RHICommandList* commandList)
 	m_toneMapping.Execute(*m_frameContext, commandList);
 }
 
-void Renderer::DrawSceneDepthDebug(RHICommandList* commandList)
+void Renderer::DrawSceneDepthDebug(RHIGraphicsCommandList* commandList)
 {
 	if (!m_visualizeSceneDepth || m_frameContext == nullptr || commandList == nullptr)
 	{

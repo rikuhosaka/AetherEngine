@@ -55,6 +55,8 @@ public:
 	[[nodiscard]] Result<void> Save(const World& world);
 	[[nodiscard]] const AssetCache& GetAssetCache() const { return m_assetCache; }
 	[[nodiscard]] const std::filesystem::path& GetAssetsRoot() const { return m_assetsRoot; }
+	// 公開中のパス。まだ公開前なら、起動時に渡されたシーンパス。
+	[[nodiscard]] const std::filesystem::path& GetOpenScenePath() const;
 	void Publish(EditorSceneServices& out) const;
 
 private:

@@ -3,7 +3,7 @@
 #include "Runtime/Core/Log/LogMacros.h"
 #include "Runtime/Core/Log/Result.h"
 #include "Runtime/RHI/Common/RHITexture.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 #include "Runtime/RHI/Interface/RHITexture.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
 #include "Runtime/RHI/Interface/RHIDSVAllocator.h"
@@ -171,7 +171,7 @@ void DisplayContext::BeginFrame(FrameContext& frameContext)
 	frameContext.renderHeight = m_config.height;
 }
 
-void DisplayContext::BeginMainRenderPass(FrameContext& frameContext, RHICommandList* commandList)
+void DisplayContext::BeginMainRenderPass(FrameContext& frameContext, RHIGraphicsCommandList* commandList)
 {
 	assert(commandList != nullptr);
 	assert(frameContext.sceneColor != nullptr);
@@ -199,7 +199,7 @@ void DisplayContext::BeginMainRenderPass(FrameContext& frameContext, RHICommandL
 		static_cast<int>(frameContext.renderHeight));
 }
 
-void DisplayContext::PrepareSceneDepthForRead(FrameContext& frameContext, RHICommandList* commandList)
+void DisplayContext::PrepareSceneDepthForRead(FrameContext& frameContext, RHIGraphicsCommandList* commandList)
 {
 	assert(commandList != nullptr);
 	assert(frameContext.depthTexture != nullptr);
@@ -210,7 +210,7 @@ void DisplayContext::PrepareSceneDepthForRead(FrameContext& frameContext, RHICom
 	frameContext.depthTexture->TransitionResource(ERHIResourceState::PixelShaderResource, commandList);
 }
 
-void DisplayContext::BeginBackBufferPass(FrameContext& frameContext, RHICommandList* commandList)
+void DisplayContext::BeginBackBufferPass(FrameContext& frameContext, RHIGraphicsCommandList* commandList)
 {
 	assert(commandList != nullptr);
 	assert(frameContext.sceneColor != nullptr);
@@ -236,7 +236,7 @@ void DisplayContext::BeginBackBufferPass(FrameContext& frameContext, RHICommandL
 		static_cast<int>(frameContext.renderHeight));
 }
 
-void DisplayContext::EndMainRenderPass(FrameContext& frameContext, RHICommandList* commandList)
+void DisplayContext::EndMainRenderPass(FrameContext& frameContext, RHIGraphicsCommandList* commandList)
 {
 	assert(commandList != nullptr);
 	assert(frameContext.backBuffer != nullptr);

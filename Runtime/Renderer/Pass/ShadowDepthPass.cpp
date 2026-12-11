@@ -16,7 +16,7 @@
 #include "Runtime/Renderer/ShaderSystem/ShaderSystemServices.h"
 #include "Runtime/RHI/Common/RHIPipelineStateLayout.h"
 #include "Runtime/RHI/Common/RHITexture.h"
-#include "Runtime/RHI/Interface/RHICommandList.h"
+#include "Runtime/RHI/Interface/RHIGraphicsCommandList.h"
 #include "Runtime/RHI/Common/RHIScopedDebugEvent.h"
 #include "Runtime/RHI/Interface/RHIDevice.h"
 #include "Runtime/RHI/Interface/RHIDSVAllocator.h"
@@ -151,7 +151,7 @@ Result<void> ShadowDepthPass::Initialize(
 
 void ShadowDepthPass::Execute(
 	FrameContext& frameContext,
-	RHICommandList* commandList,
+	RHIGraphicsCommandList* commandList,
 	const RenderFrameSnapshot& snapshot,
 	MeshSystemServices& meshServices)
 {

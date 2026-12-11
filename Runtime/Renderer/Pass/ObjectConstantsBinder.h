@@ -5,7 +5,7 @@
 #include "Runtime/Renderer/Scene/RenderViewTypes.h"
 
 class RHIDevice;
-class RHICommandList;
+class RHIGraphicsCommandList;
 
 class ObjectConstantsBinder
 {
@@ -14,7 +14,7 @@ public:
 
 	[[nodiscard]] bool Bind(
 		FrameContext& frameContext,
-		RHICommandList* commandList,
+		RHIGraphicsCommandList* commandList,
 		const Material& material,
 		const ObjectConstants& constants) const;
 
