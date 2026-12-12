@@ -22,12 +22,16 @@ struct FrameContext
 
 	RtvHandle backBufferRtv{};
 	RtvHandle sceneColorRtv{};
+	RtvHandle viewportColorRtv{};
 	DsvHandle depthDsv{};
 	RHITexture* backBuffer = nullptr;
 	RHITexture* sceneColor = nullptr;
+	RHITexture* viewportColor = nullptr;
 	RHITexture* depthTexture = nullptr;
 
 	uint32_t backBufferIndex = 0;
 	uint32_t renderWidth = 0;
 	uint32_t renderHeight = 0;
+	// ImGui::Image に渡す ImTextureID。ImGui ヒープ上の ViewportColor SRV。
+	uint64_t viewportTextureId = 0;
 };

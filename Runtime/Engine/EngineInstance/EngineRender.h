@@ -30,6 +30,7 @@ public:
 		const EngineLoopConfig& config);
 	void Shutdown();
 	Result<void> Resize(uint32_t width, uint32_t height);
+	Result<void> ResizeView(uint32_t width, uint32_t height);
 
 	Result<void> Render(
 		uint32_t viewportWidth,
@@ -51,6 +52,8 @@ public:
 		World& world);
 
 	[[nodiscard]] uint32_t GetFrameSlot() const;
+	// ImGui::Image に渡す ViewportColor の ImTextureID。未作成なら 0。
+	[[nodiscard]] uint64_t GetViewportTextureId() const;
 
 private:
 	struct Impl;

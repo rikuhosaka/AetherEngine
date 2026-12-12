@@ -27,6 +27,7 @@ private:
 	bool ProcessPlatformMessages();
 	void UpdateClock();
 	Result<void> ApplyPendingResize();
+	Result<void> ApplyViewSize();
 	void TickSubsystems();
 	void TickFixedSubsystems();
 	Result<void> LoadInitialContent();
@@ -46,4 +47,6 @@ private:
 	bool m_pendingResize = false;
 	uint32_t m_pendingWidth = 0;
 	uint32_t m_pendingHeight = 0;
+	uint32_t m_viewWidth = 0;
+	uint32_t m_viewHeight = 0;
 };

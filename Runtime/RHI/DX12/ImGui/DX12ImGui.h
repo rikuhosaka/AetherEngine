@@ -16,6 +16,8 @@ public:
 	void Render() override;
 	void Draw(RHICommandList* commandList) override;
 	void Shutdown() override;
+	bool AllocateSrv(RHIImGuiSrv& outSrv) override;
+	void ReleaseSrv(const RHIImGuiSrv& srv) override;
 
 	bool HandleWindowMessage(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, LRESULT& result) override;
 

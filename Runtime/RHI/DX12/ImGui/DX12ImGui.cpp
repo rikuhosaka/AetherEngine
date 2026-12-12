@@ -13,6 +13,8 @@
 #include "imgui_impl_dx12.h"
 #include "imgui_impl_win32.h"
 
+#include <vector>
+
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
 
 namespace
@@ -29,24 +31,75 @@ struct SrvDescriptorPool
 	std::vector<UINT> freeIndices{};
 };
 
+struct RetiredSrv
+{
+	UINT index = 0;
+	uint64_t retireFrame = 0;
+};
+
+bool AllocateSrvDescriptor(
+	SrvDescriptorPool& pool,
+	D3D12_CPU_DESCRIPTOR_HANDLE& outCpu,
+	D3D12_GPU_DESCRIPTOR_HANDLE& outGpu)
+{
+	if (pool.freeIndices.empty())
+	{
+		LOG_ERROR(LogCategory::RHI, "ImGui SRV descriptor heap is full");
+		outCpu.ptr = 0;
+		outGpu.ptr = 0;
+		return false;
+	}
+
+	const UINT index = pool.freeIndices.back();
+	pool.freeIndices.pop_back();
+	outCpu.ptr = pool.cpuStart + static_cast<SIZE_T>(index) * pool.increment;
+	outGpu.ptr = pool.gpuStart + static_cast<UINT64>(index) * pool.increment;
+	return true;
+}
+
+bool DescriptorIndex(
+	const SrvDescriptorPool& pool,
+	D3D12_CPU_DESCRIPTOR_HANDLE cpu,
+	D3D12_GPU_DESCRIPTOR_HANDLE gpu,
+	UINT& outIndex)
+{
+	if (pool.increment == 0 || cpu.ptr < pool.cpuStart || gpu.ptr < pool.gpuStart)
+	{
+		return false;
+	}
+
+	const UINT cpuIndex = static_cast<UINT>((cpu.ptr - pool.cpuStart) / pool.increment);
+	const UINT gpuIndex = static_cast<UINT>((gpu.ptr - pool.gpuStart) / pool.increment);
+	if (cpuIndex != gpuIndex || cpuIndex >= kSrvDescriptorCount)
+	{
+		return false;
+	}
+
+	outIndex = cpuIndex;
+	return true;
+}
+
 void AllocateSrvDescriptor(
 	ImGui_ImplDX12_InitInfo* info,
 	D3D12_CPU_DESCRIPTOR_HANDLE* outCpu,
 	D3D12_GPU_DESCRIPTOR_HANDLE* outGpu)
 {
 	auto* pool = static_cast<SrvDescriptorPool*>(info->UserData);
-	if (pool == nullptr || pool->freeIndices.empty())
+	if (pool == nullptr || outCpu == nullptr || outGpu == nullptr)
 	{
 		LOG_ERROR(LogCategory::RHI, "ImGui SRV descriptor heap is full");
-		outCpu->ptr = 0;
-		outGpu->ptr = 0;
+		if (outCpu != nullptr)
+		{
+			outCpu->ptr = 0;
+		}
+		if (outGpu != nullptr)
+		{
+			outGpu->ptr = 0;
+		}
 		return;
 	}
 
-	const UINT index = pool->freeIndices.back();
-	pool->freeIndices.pop_back();
-	outCpu->ptr = pool->cpuStart + static_cast<SIZE_T>(index) * pool->increment;
-	outGpu->ptr = pool->gpuStart + static_cast<UINT64>(index) * pool->increment;
+	AllocateSrvDescriptor(*pool, *outCpu, *outGpu);
 }
 
 void FreeSrvDescriptor(
@@ -55,20 +108,36 @@ void FreeSrvDescriptor(
 	D3D12_GPU_DESCRIPTOR_HANDLE gpu)
 {
 	auto* pool = static_cast<SrvDescriptorPool*>(info->UserData);
-	if (pool == nullptr || pool->increment == 0)
+	if (pool == nullptr)
 	{
 		return;
 	}
 
-	const UINT cpuIndex = static_cast<UINT>((cpu.ptr - pool->cpuStart) / pool->increment);
-	const UINT gpuIndex = static_cast<UINT>((gpu.ptr - pool->gpuStart) / pool->increment);
-	if (cpuIndex != gpuIndex || cpuIndex >= kSrvDescriptorCount)
+	UINT index = 0;
+	if (!DescriptorIndex(*pool, cpu, gpu, index))
 	{
 		LOG_ERROR(LogCategory::RHI, "ImGui SRV descriptor free received an unknown handle");
 		return;
 	}
 
-	pool->freeIndices.push_back(cpuIndex);
+	pool->freeIndices.push_back(index);
+}
+
+void ReleaseRetiredDescriptors(SrvDescriptorPool& pool, std::vector<RetiredSrv>& retired, uint64_t frameNumber)
+{
+	uint32_t retained = 0;
+	for (uint32_t index = 0; index < retired.size(); ++index)
+	{
+		if (frameNumber >= retired[index].retireFrame)
+		{
+			pool.freeIndices.push_back(retired[index].index);
+			continue;
+		}
+
+		retired[retained] = retired[index];
+		++retained;
+	}
+	retired.resize(retained);
 }
 } // namespace
 
@@ -97,6 +166,9 @@ struct DX12ImGui::Impl
 {
 	ComPtr<ID3D12DescriptorHeap> heap{};
 	SrvDescriptorPool descriptors{};
+	std::vector<RetiredSrv> retiredDescriptors{};
+	uint64_t frameNumber = 0;
+	uint32_t framesInFlight = 1;
 	HWND hookedHwnd = nullptr;
 	bool backendsReady = false;
 };
@@ -194,6 +266,7 @@ std::string DX12ImGui::Initialize(const DX12Device* device, const RHIImGuiDesc& 
 		return "Failed to initialize ImGui DX12 backend";
 	}
 
+	m_impl->framesInFlight = desc.framesInFlight;
 	m_impl->backendsReady = true;
 
 	if (GameWindow* window = GameWindow::FromHwnd(desc.hwnd))
@@ -215,6 +288,9 @@ void DX12ImGui::NewFrame()
 	{
 		return;
 	}
+
+	++m_impl->frameNumber;
+	ReleaseRetiredDescriptors(m_impl->descriptors, m_impl->retiredDescriptors, m_impl->frameNumber);
 
 	ImGui_ImplDX12_NewFrame();
 	ImGui_ImplWin32_NewFrame();
@@ -256,6 +332,48 @@ void DX12ImGui::Draw(RHICommandList* commandList)
 	ID3D12DescriptorHeap* heaps[] = { m_impl->heap.Get() };
 	nativeCommandList->SetDescriptorHeaps(1, heaps);
 	ImGui_ImplDX12_RenderDrawData(drawData, nativeCommandList);
+}
+
+bool DX12ImGui::AllocateSrv(RHIImGuiSrv& outSrv)
+{
+	outSrv = {};
+	if (m_impl == nullptr || !m_impl->backendsReady)
+	{
+		return false;
+	}
+
+	D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
+	D3D12_GPU_DESCRIPTOR_HANDLE gpu{};
+	if (!AllocateSrvDescriptor(m_impl->descriptors, cpu, gpu))
+	{
+		return false;
+	}
+
+	outSrv.cpu.ptr = cpu.ptr;
+	outSrv.gpu.ptr = gpu.ptr;
+	return true;
+}
+
+void DX12ImGui::ReleaseSrv(const RHIImGuiSrv& srv)
+{
+	if (m_impl == nullptr || !m_impl->backendsReady || srv.cpu.ptr == 0 || srv.gpu.ptr == 0)
+	{
+		return;
+	}
+
+	D3D12_CPU_DESCRIPTOR_HANDLE cpu{ srv.cpu.ptr };
+	D3D12_GPU_DESCRIPTOR_HANDLE gpu{ srv.gpu.ptr };
+	UINT index = 0;
+	if (!DescriptorIndex(m_impl->descriptors, cpu, gpu, index))
+	{
+		LOG_ERROR(LogCategory::RHI, "ImGui SRV descriptor free received an unknown handle");
+		return;
+	}
+
+	RetiredSrv retired{};
+	retired.index = index;
+	retired.retireFrame = m_impl->frameNumber + m_impl->framesInFlight;
+	m_impl->retiredDescriptors.push_back(retired);
 }
 
 bool DX12ImGui::HandleWindowMessage(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, LRESULT& result)

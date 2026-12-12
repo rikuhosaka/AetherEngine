@@ -61,7 +61,21 @@ void EditorUiSubsystem::Tick(SubsystemContext& ctx, float /*deltaSeconds*/)
 	DrawEditorPanels(panel);
 }
 
+void EditorUiSubsystem::SetViewportSize(uint32_t width, uint32_t height) noexcept
+{
+	if (width == 0 || height == 0)
+	{
+		return;
+	}
+
+	m_viewportWidth = width;
+	m_viewportHeight = height;
+}
+
 void EditorUiSubsystem::Shutdown(SubsystemContext& /*ctx*/)
 {
 	m_selection = {};
+	m_viewportWidth = 0;
+	m_viewportHeight = 0;
+	m_viewportLooking = false;
 }

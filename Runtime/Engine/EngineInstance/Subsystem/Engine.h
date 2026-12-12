@@ -38,6 +38,7 @@ public:
 	[[nodiscard]] DebugStatsServices& GetDebugStats() noexcept { return m_debugStats; }
 	// 再読込の GPU アップロードに使う。所有しない。EngineLoop が初期化後に書く。
 	void SetRender(EngineRender* render) noexcept { m_render = render; }
+	[[nodiscard]] EngineRender* GetRender() const noexcept { return m_render; }
 
 	[[nodiscard]] const char* GetName() const override { return "Engine"; }
 

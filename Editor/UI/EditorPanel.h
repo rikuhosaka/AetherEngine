@@ -24,7 +24,7 @@ struct EditorPanelContext
 // 同じ関数は一度だけ登録する。二度目と null は false。
 [[nodiscard]] bool RegisterEditorPanel(void (*draw)(const EditorPanelContext& context));
 
-// Stats、Outliner、Details をこの順で一度だけ登録する。
+// Viewport、Stats、Outliner、Details をこの順で一度だけ登録する。
 void RegisterDefaultEditorPanels();
 
 void DrawEditorPanels(const EditorPanelContext& context);

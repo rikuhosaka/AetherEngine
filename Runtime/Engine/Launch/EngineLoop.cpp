@@ -1,6 +1,7 @@
 #include "Runtime/Engine/Launch/EngineLoop.h"
 
 #include "Runtime/Engine/Application/Subsystem/IEngineLoopPlatform.h"
+#include "Runtime/Engine/EngineInstance/Subsystem/EditorUiSubsystem.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/Engine.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/SceneDocumentSubsystem.h"
 #include "Runtime/Core/Log/LogMacros.h"
@@ -194,6 +195,12 @@ int EngineLoop::Run()
 			}
 		}
 
+		if (auto viewResult = ApplyViewSize(); !viewResult)
+		{
+			LogResult(viewResult, LogCategory::Renderer);
+			break;
+		}
+
 		TickSubsystems();
 		TickFixedSubsystems();
 
@@ -264,6 +271,35 @@ Result<void> EngineLoop::ApplyPendingResize()
 
 	m_pendingResize = false;
 	return MakeOk();
+}
+
+Result<void> EngineLoop::ApplyViewSize()
+{
+	uint32_t width = 0;
+	uint32_t height = 0;
+	if (EditorUiSubsystem* editorUi = SubsystemRegistry::FindCurrent<EditorUiSubsystem>())
+	{
+		width = editorUi->GetViewportWidth();
+		height = editorUi->GetViewportHeight();
+	}
+
+	if (width == 0 || height == 0)
+	{
+		if (WindowSubsystem* window = SubsystemRegistry::FindCurrent<WindowSubsystem>())
+		{
+			width = window->GetServices().clientWidth;
+			height = window->GetServices().clientHeight;
+		}
+	}
+
+	m_viewWidth = width;
+	m_viewHeight = height;
+	if (width == 0 || height == 0)
+	{
+		return MakeOk();
+	}
+
+	return m_render.ResizeView(width, height);
 }
 
 void EngineLoop::TickSubsystems()
@@ -395,10 +431,6 @@ Result<void> EngineLoop::RenderFrame()
 		return MakeOk();
 	}
 
-	// ビューサイズ。Viewport パネルができるまではクライアントサイズを使う。
-	// ウィンドウの Resize はスワップチェインだけを更新する。
-	const uint32_t viewWidth = windowServices != nullptr ? windowServices->clientWidth : 0;
-	const uint32_t viewHeight = windowServices != nullptr ? windowServices->clientHeight : 0;
 	m_context.SetFrameSlot(m_render.GetFrameSlot());
 
 	struct RenderFrame frame{};
@@ -422,14 +454,14 @@ Result<void> EngineLoop::RenderFrame()
 		BuildRenderFrame(
 			*published.world,
 			extractedCamera,
-			viewWidth,
-			viewHeight,
+			m_viewWidth,
+			m_viewHeight,
 			renderPoses,
 			*published.stats,
 			frame);
 	}
 
-	if (auto renderResult = m_render.Render(viewWidth, viewHeight, frame);
+	if (auto renderResult = m_render.Render(m_viewWidth, m_viewHeight, frame);
 		!renderResult)
 	{
 		return renderResult;

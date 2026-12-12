@@ -3,6 +3,7 @@
 #include "Editor/UI/Details.h"
 #include "Editor/UI/Outliner.h"
 #include "Editor/UI/Stats.h"
+#include "Editor/UI/Viewport.h"
 
 #include <vector>
 
@@ -43,6 +44,7 @@ bool RegisterEditorPanel(void (*draw)(const EditorPanelContext& context))
 
 void RegisterDefaultEditorPanels()
 {
+	(void)RegisterEditorPanel(&DrawViewport);
 	(void)RegisterEditorPanel(&DrawStats);
 	(void)RegisterEditorPanel(&DrawOutliner);
 	(void)RegisterEditorPanel(&DrawDetails);

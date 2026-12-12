@@ -3,6 +3,7 @@
 #include "Runtime/Engine/Application/Subsystem/SubsystemContext.h"
 #include "Runtime/Engine/Application/Subsystem/SubsystemRegistry.h"
 #include "Runtime/Core/Log/Result.h"
+#include "Runtime/Engine/EngineInstance/Subsystem/EditorUiSubsystem.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/Engine.h"
 #include "Runtime/Engine/EngineInstance/Subsystem/InputSubsystem.h"
 
@@ -72,14 +73,20 @@ void UiPresentSubsystem::Tick(SubsystemContext& /*ctx*/, float /*deltaSeconds*/)
 		{
 			session = &engine->GetSession();
 		}
+		// 視点操作中は Viewport 上のホバーを UI のマウス捕獲にしない。キーボードはそのまま。
+		bool viewportLooking = false;
+		if (EditorUiSubsystem* editorUi = SubsystemRegistry::FindCurrent<EditorUiSubsystem>())
+		{
+			viewportLooking = editorUi->IsViewportLooking();
+		}
 		if (session != nullptr && session->mode != SessionMode::Editor)
 		{
-			inputServices.mouseCaptured = uiServices->anyWindowHovered;
+			inputServices.mouseCaptured = uiServices->anyWindowHovered && !viewportLooking;
 			inputServices.keyboardCaptured = uiServices->anyWindowHovered;
 		}
 		else
 		{
-			inputServices.mouseCaptured = uiServices->wantCaptureMouse;
+			inputServices.mouseCaptured = uiServices->wantCaptureMouse && !viewportLooking;
 			inputServices.keyboardCaptured = uiServices->wantCaptureKeyboard;
 		}
 	}

@@ -52,6 +52,11 @@ Result<void> EngineRender::Resize(uint32_t width, uint32_t height)
 	return m_impl->render.Resize(width, height);
 }
 
+Result<void> EngineRender::ResizeView(uint32_t width, uint32_t height)
+{
+	return m_impl->render.ResizeView(width, height);
+}
+
 Result<void> EngineRender::Render(
 	uint32_t viewportWidth,
 	uint32_t viewportHeight,
@@ -161,4 +166,9 @@ Result<std::vector<WorldDocumentBinding>> EngineRender::UploadPendingScene(
 uint32_t EngineRender::GetFrameSlot() const
 {
 	return m_impl->render.GetRHI().currentFrameSlot;
+}
+
+uint64_t EngineRender::GetViewportTextureId() const
+{
+	return m_impl->render.GetViewportTextureId();
 }

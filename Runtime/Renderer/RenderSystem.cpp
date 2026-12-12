@@ -369,11 +369,17 @@ Result<void> RenderSystem::Initialize(
 		return MakeFail(imguiResult.error.code, imguiResult.error.message);
 	}
 	m_imgui = std::move(imguiResult.value);
+	if (auto srvResult = RefreshViewportSrv(); !srvResult)
+	{
+		Shutdown();
+		return srvResult;
+	}
 	return MakeOk();
 }
 
 void RenderSystem::Shutdown()
 {
+	ReleaseViewportSrv();
 	m_imgui.reset();
 	if (m_impl == nullptr)
 	{
@@ -399,6 +405,61 @@ Result<void> RenderSystem::Resize(uint32_t width, uint32_t height)
 
 	RetireGraphicsQueue(&m_rhi);
 	return m_impl->display->Resize(width, height);
+}
+
+Result<void> RenderSystem::ResizeView(uint32_t width, uint32_t height)
+{
+	if (m_impl == nullptr || m_impl->display == nullptr || width == 0 || height == 0)
+	{
+		return MakeOk();
+	}
+
+	if (width == m_impl->display->GetViewWidth() && height == m_impl->display->GetViewHeight())
+	{
+		return MakeOk();
+	}
+
+	RetireGraphicsQueue(&m_rhi);
+	auto resized = m_impl->display->ResizeView(width, height);
+	auto srv = RefreshViewportSrv();
+	if (!resized)
+	{
+		return resized;
+	}
+	return srv;
+}
+
+void RenderSystem::ReleaseViewportSrv()
+{
+	if (m_imgui != nullptr && m_viewportSrv.gpu.ptr != 0)
+	{
+		m_imgui->ReleaseSrv(m_viewportSrv);
+	}
+	m_viewportSrv = {};
+}
+
+Result<void> RenderSystem::RefreshViewportSrv()
+{
+	ReleaseViewportSrv();
+	if (m_imgui == nullptr || m_impl == nullptr || m_impl->display == nullptr || m_rhi.device == nullptr)
+	{
+		return MakeOk();
+	}
+
+	RHITexture* viewportColor = m_impl->display->GetViewportColor();
+	if (viewportColor == nullptr)
+	{
+		return MakeOk();
+	}
+
+	if (!m_imgui->AllocateSrv(m_viewportSrv))
+	{
+		return FailRuntime(LogCategory::RHI, ErrorCode::ResourceCreationFailed,
+			"Failed to allocate an ImGui shader resource view for ViewportColor");
+	}
+
+	m_rhi.device->WriteShaderResourceView(viewportColor, m_viewportSrv.cpu);
+	return MakeOk();
 }
 
 Result<FrameContext*> RenderSystem::BeginRecording()
@@ -717,6 +778,7 @@ Result<void> RenderSystem::Render(
 	}
 
 	m_impl->display->BeginFrame(frameContext);
+	frameContext.viewportTextureId = m_viewportSrv.gpu.ptr;
 
 	RHIGraphicsCommandList* commandList = frameContext.graphicsCommandList;
 	if (commandList == nullptr)
@@ -772,9 +834,11 @@ Result<void> RenderSystem::Render(
 		m_impl->display->BeginMainRenderPass(frameContext, commandList);
 		m_impl->renderer->Render(commandList);
 		m_impl->display->PrepareSceneDepthForRead(frameContext, commandList);
-		m_impl->display->BeginBackBufferPass(frameContext, commandList);
+		m_impl->display->BeginViewportPass(frameContext, commandList);
 		m_impl->renderer->DrawToneMapping(commandList);
 		m_impl->renderer->DrawSceneDepthDebug(commandList);
+		m_impl->display->EndViewportPass(frameContext, commandList);
+		m_impl->display->BeginBackBufferPass(frameContext, commandList);
 		if (m_imgui != nullptr)
 		{
 			m_imgui->Draw(commandList);
