@@ -7,6 +7,8 @@ add_library(ImGui STATIC
     "${IMGUI_DIR}/imgui_widgets.cpp"
     "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
     "${IMGUI_DIR}/backends/imgui_impl_dx12.cpp"
+    "${IMGUI_DIR}/ImGuizmo.cpp"
+    "${IMGUI_DIR}/ImGuizmo.h"
 )
 
 target_include_directories(ImGui SYSTEM PUBLIC
@@ -19,6 +21,8 @@ target_link_libraries(ImGui PRIVATE
     dxgi
     d3dcompiler
 )
+
+target_compile_definitions(ImGui PRIVATE NOMINMAX)
 
 if(MSVC)
     set_target_properties(ImGui PROPERTIES

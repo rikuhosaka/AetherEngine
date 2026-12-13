@@ -122,14 +122,14 @@
       },
       "transform": {
         "position": [
-          3.0,
-          4.0,
-          0.0
+          2.2893271446228027,
+          4.951801300048828,
+          0.14898934960365295
         ],
         "rotation": [
+          -0.0,
           0.0,
-          0.0,
-          0.0,
+          -0.0,
           1.0
         ],
         "scale": [
@@ -261,14 +261,14 @@
       "parent": null,
       "transform": {
         "position": [
-          -2.5,
-          1.2000000476837158,
-          2.5
+          -2.9496233463287354,
+          3.3798916339874268,
+          2.6132593154907227
         ],
         "rotation": [
+          -0.0,
           0.0,
-          0.0,
-          0.0,
+          -0.0,
           1.0
         ],
         "scale": [
@@ -280,6 +280,17 @@
     },
     {
       "id": 8,
+      "light": {
+        "castShadow": true,
+        "color": [
+          1.0,
+          0.9700000286102295,
+          0.9200000166893005
+        ],
+        "enabled": true,
+        "intensity": 1.2000000476837158,
+        "type": "directional"
+      },
       "name": "Sun",
       "parent": null,
       "transform": {
@@ -289,43 +300,44 @@
           0.0
         ],
         "rotation": [
-          0.610254807,
-          0.183076442,
+          0.6102548241615295,
+          0.18307644128799438,
           0.0,
-          0.77076072
+          0.770760715007782
         ],
         "scale": [
           1.0,
           1.0,
           1.0
         ]
-      },
-      "light": {
-        "type": "directional",
-        "color": [
-          1.0,
-          0.97,
-          0.92
-        ],
-        "intensity": 1.2,
-        "castShadow": true,
-        "enabled": true
       }
     },
     {
       "id": 9,
+      "light": {
+        "castShadow": false,
+        "color": [
+          1.0,
+          0.44999998807907104,
+          0.15000000596046448
+        ],
+        "enabled": true,
+        "intensity": 40.0,
+        "range": 12.0,
+        "type": "point"
+      },
       "name": "PointLightA",
       "parent": null,
       "transform": {
         "position": [
-          -4.0,
-          2.5,
-          0.5
+          -2.1331658363342285,
+          4.948782444000244,
+          1.7456161975860596
         ],
         "rotation": [
+          -0.0,
           0.0,
-          0.0,
-          0.0,
+          -0.0,
           1.0
         ],
         "scale": [
@@ -333,28 +345,28 @@
           1.0,
           1.0
         ]
-      },
-      "light": {
-        "type": "point",
-        "color": [
-          1.0,
-          0.45,
-          0.15
-        ],
-        "intensity": 40.0,
-        "range": 12.0,
-        "castShadow": false,
-        "enabled": true
       }
     },
     {
       "id": 10,
+      "light": {
+        "castShadow": false,
+        "color": [
+          0.3499999940395355,
+          0.6499999761581421,
+          1.0
+        ],
+        "enabled": true,
+        "intensity": 36.0,
+        "range": 12.0,
+        "type": "point"
+      },
       "name": "PointLightB",
       "parent": null,
       "transform": {
         "position": [
           4.0,
-          2.8,
+          2.799999952316284,
           1.0
         ],
         "rotation": [
@@ -368,59 +380,61 @@
           1.0,
           1.0
         ]
-      },
-      "light": {
-        "type": "point",
-        "color": [
-          0.35,
-          0.65,
-          1.0
-        ],
-        "intensity": 36.0,
-        "range": 12.0,
-        "castShadow": false,
-        "enabled": true
       }
     },
     {
       "id": 11,
+      "light": {
+        "castShadow": false,
+        "color": [
+          1.0,
+          0.9200000166893005,
+          0.75
+        ],
+        "enabled": true,
+        "innerConeAngle": 12.0,
+        "intensity": 80.0,
+        "outerConeAngle": 28.0,
+        "range": 16.0,
+        "type": "spot"
+      },
       "name": "SpotLightA",
       "parent": null,
       "transform": {
         "position": [
-          -3.0,
-          5.5,
-          3.5
+          0.7683583498001099,
+          6.493028163909912,
+          1.0751793384552002
         ],
         "rotation": [
-          0.75715964,
-          0.412996167,
-          0.0,
-          0.50610616
+          0.7571597099304199,
+          0.41299620270729065,
+          2.755247692221019e-07,
+          0.5061060190200806
         ],
         "scale": [
-          1.0,
-          1.0,
-          1.0
+          0.999999463558197,
+          0.9999955892562866,
+          0.9999962449073792
         ]
-      },
-      "light": {
-        "type": "spot",
-        "color": [
-          1.0,
-          0.92,
-          0.75
-        ],
-        "intensity": 80.0,
-        "range": 16.0,
-        "innerConeAngle": 12.0,
-        "outerConeAngle": 28.0,
-        "castShadow": false,
-        "enabled": true
       }
     },
     {
       "id": 12,
+      "light": {
+        "castShadow": false,
+        "color": [
+          0.6499999761581421,
+          0.8199999928474426,
+          1.0
+        ],
+        "enabled": true,
+        "innerConeAngle": 10.0,
+        "intensity": 70.0,
+        "outerConeAngle": 26.0,
+        "range": 14.0,
+        "type": "spot"
+      },
       "name": "SpotLightB",
       "parent": null,
       "transform": {
@@ -430,30 +444,16 @@
           -3.0
         ],
         "rotation": [
-          0.43554231,
-          -0.24196795,
+          0.4355423152446747,
+          -0.24196794629096985,
           0.0,
-          0.86703772
+          0.8670377135276794
         ],
         "scale": [
           1.0,
           1.0,
           1.0
         ]
-      },
-      "light": {
-        "type": "spot",
-        "color": [
-          0.65,
-          0.82,
-          1.0
-        ],
-        "intensity": 70.0,
-        "range": 14.0,
-        "innerConeAngle": 10.0,
-        "outerConeAngle": 26.0,
-        "castShadow": false,
-        "enabled": true
       }
     }
   ],

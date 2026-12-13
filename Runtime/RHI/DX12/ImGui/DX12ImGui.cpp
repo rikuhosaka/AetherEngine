@@ -239,6 +239,8 @@ std::string DX12ImGui::Initialize(const DX12Device* device, const RHIImGuiDesc& 
 	ImGui::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
 	io.IniFilename = nullptr;
+	// 画像上の左ドラッグをウィンドウ移動にしない。ギズモは ImGui の項目ではない。
+	io.ConfigWindowsMoveFromTitleBarOnly = true;
 
 	if (!ImGui_ImplWin32_Init(desc.hwnd))
 	{

@@ -5,6 +5,9 @@
 #include "Editor/UI/Stats.h"
 #include "Editor/UI/Viewport.h"
 
+#include "imgui.h"
+#include "ImGuizmo.h"
+
 #include <vector>
 
 namespace
@@ -52,6 +55,8 @@ void RegisterDefaultEditorPanels()
 
 void DrawEditorPanels(const EditorPanelContext& context)
 {
+	// ImGui::NewFrame のあと、各パネルの Manipulate より前に一度だけ呼ぶ。
+	ImGuizmo::BeginFrame();
 	RegisterDefaultEditorPanels();
 	for (const EditorPanelDraw draw : EditorPanels())
 	{
